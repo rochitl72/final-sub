@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""
+Run the golden multi-turn suite through the real app (in-process).
+
+    python3 scripts/golden/run_golden.py            # rules engine (fast, used by verify.sh)
+    python3 scripts/golden/run_golden.py --ai       # self-hosted LLM; waits for background refinements
+    python3 scripts/golden/run_golden.py -k L7 S2   # only some cases
+    python3 scripts/golden/run_golden.py --min 38   # exit 1 below this many passing cases
+"""
+import argparse, json, os, re, sys, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+sys.path.insert(0, str(Path(__file__).parent))
+os.chdir(ROOT / "backend")
+os.environ.setdefault("SESSION_SECRET", "golden-suite-local-only")
+for line in (ROOT / ".env").read_text().splitlines() if (ROOT / ".env").exists() else []:
+    if "=" in line and not line.strip().startswith("#"):
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip())
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--ai", action="store_true")
+ap.add_argument("-k", nargs="*")
+ap.add_argument("--min", type=int, default=0)
+ap.add_argument("-v", action="store_true", help="print every turn")
+args = ap.parse_args()
+if not args.ai:
+    os.environ["LLM_PROVIDER"] = "none"          # rules run never touches a network LLM
+
+import logging  # noqa: E402
+logging.disable(logging.WARNING)
+import llm_provider  # noqa: E402
+
+CALLS = []
+_orig = llm_provider.ollama_chat
+
+
+def _counted(messages, **kw):
+    CALLS.append(sum(len(m.get("content") or "") for m in messages))
+    return _orig(messages, **kw)
+
+
+llm_provider.ollama_chat = _counted
+
+from fastapi.testclient import TestClient  # noqa: E402
+import api  # noqa: E402
+from cases import CASES, MENU  # noqa: E402
+
+client = TestClient(api.app)
+client.__enter__()
+tok = client.post("/auth/device", json={"device_id": "0b1c2d3e-4f50-4617-8899-aabbccddeeff"}).json()["access_token"]
+H = {"Authorization": f"Bearer {tok}"}
+
+
+def codes_of(env):
+    out = set()
+    for p in (env.get("scenario") or {}).get("people") or []:
+        out |= {o.get("code") for o in p.get("offences") or []}
+    for c in (env.get("fine_cards") or []) + ([env["fine_card"]] if env.get("fine_card") else []):
+        out.add(c.get("violation_code"))
+    return {c for c in out if c}
+
+
+def person(env, key):
+    people = (env.get("scenario") or {}).get("people") or []
+    if key == "You":
+        return next((p for p in people if (p.get("label") or "") == "You"), None)
+    return next((p for p in people if key.lower() in (p.get("label") or "").lower()), None)
+
+
+def check(env, exp, n_calls):
+    bad = []
+    reply = (env.get("reply") or env.get("question") or "") + "\n" + ((env.get("scenario") or {}).get("tail") or "")
+    have = codes_of(env)
+    for c in exp.get("has", []):
+        if c not in have:
+            bad.append(f"missing {c}")
+    for c in exp.get("not", []):
+        if c in have:
+            bad.append(f"unwanted {c}")
+    for key, w in (exp.get("who") or {}).items():
+        p = person(env, key)
+        if not p:
+            bad.append(f"no person '{key}'")
+            continue
+        pc = {o.get("code") for o in p.get("offences") or []}
+        for c in w.get("has", []):
+            if c not in pc:
+                bad.append(f"{key}: missing {c}")
+        for c in w.get("not", []):
+            if c in pc:
+                bad.append(f"{key}: unwanted {c}")
+        if "total" in w and p.get("total_first") != w["total"]:
+            bad.append(f"{key}: total {p.get('total_first')} != {w['total']}")
+    if exp.get("not_self") and person(env, "You") and person(env, "You").get("offences"):
+        bad.append("user charged")
+    for rx in exp.get("reply", []):
+        if not re.search(rx, reply, re.I):
+            bad.append(f"reply lacks /{rx}/")
+    for rx in exp.get("noreply", []):
+        if re.search(rx, reply, re.I):
+            bad.append(f"reply has /{rx}/")
+    if exp.get("menu") is False and re.search(MENU, reply, re.I):
+        bad.append("topic menu")
+    if "state" in exp and (env.get("session_state") or {}).get("state_code") != exp["state"]:
+        bad.append(f"state {(env.get('session_state') or {}).get('state_code')} != {exp['state']}")
+    if args.ai and "llm" in exp and n_calls > exp["llm"]:
+        bad.append(f"{n_calls} LLM calls")
+    return bad
+
+
+def run_case(case):
+    cid, mode, loc, turns = case
+    sid = client.post("/api/sessions/new", json={"mode": mode}, headers=H).json()["session_id"]
+    client.post(f"/api/session/{sid}/turn", json={"prefer_rules": not args.ai}, headers=H)
+    if loc:
+        client.post(f"/api/session/{sid}/geo/manual", json={"state_code": loc[0], "city_code": loc[1]}, headers=H)
+    fails = []
+    for i, (msg, exp) in enumerate(turns):
+        CALLS.clear()
+        env = client.post(f"/api/session/{sid}/turn", json={"message": msg, "prefer_rules": not args.ai}, headers=H).json()
+        n = len(CALLS)
+        if args.ai and env.get("refining"):
+            t0 = time.time()
+            while time.time() - t0 < 150:
+                time.sleep(2)
+                u = client.get(f"/api/session/{sid}/updates", headers=H).json()
+                for x in u.get("updates") or []:
+                    env = x                      # the refined answer replaces the instant one
+                if not u.get("refining"):
+                    break
+        bad = check(env, exp, n)
+        if args.v or bad:
+            ppl = "; ".join(f"{p.get('label')}: {sorted(o.get('code') for o in p.get('offences') or [])}"
+                            for p in (env.get("scenario") or {}).get("people") or [])
+            detail = ppl or sorted(codes_of(env))
+            fails.append(f"  t{i} {'FAIL ' + ', '.join(bad) if bad else 'ok'}\n     → [{env.get('intent')}] {detail} | "
+                         f"{(env.get('reply') or env.get('question') or '')[:160]!r}")
+        if bad:
+            return False, fails
+    return True, fails
+
+
+if __name__ == "__main__":
+    todo = [c for c in CASES if not args.k or c[0] in args.k]
+    passed = 0
+    t0 = time.time()
+    for c in todo:
+        ok, lines = run_case(c)
+        passed += ok
+        print(f"{'PASS' if ok else 'FAIL'} {c[0]}")
+        for ln in lines:
+            print(ln)
+    print(f"\ngolden: {passed}/{len(todo)} cases pass ({'ai' if args.ai else 'rules'}) in {time.time() - t0:.1f}s")
+    sys.exit(1 if passed < args.min else 0)
