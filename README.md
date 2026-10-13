@@ -44,9 +44,9 @@ Act text ([docs/DATASET_VALIDATION_REPORT.md](docs/DATASET_VALIDATION_REPORT.md)
 
 The 12 everyday §177A offences (no entry, U-turn, one-way, …) no longer claim a ₹1,500 repeat
 fine the Act doesn't provide. `scripts/apply_v5_provenance.py` writes the labels into
-`data/drivelegal.db`; `tools/dataset/` holds the audit pipeline, and CI
-(`.github/workflows/dataset-gate.yml`) fails if a served amount loses its label or drifts
-from the statute.
+`data/drivelegal.db`; `tools/dataset/` holds the audit pipeline, and
+`python3 tools/dataset/check_live_provenance.py` fails if a served amount loses its label or
+drifts from the statute.
 
 ## Key features
 
