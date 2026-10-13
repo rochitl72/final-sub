@@ -38,19 +38,38 @@ log = logging.getLogger("drivelegal.auth")
 # C2 fix: never silently ship the default dev secret to production. In a prod
 # environment a hardcoded secret means anyone can forge a 30-day JWT for any
 # user_id and read another device's chat history.
-_DEFAULT_SECRET = "drivelegal-dev-secret-change-me-in-production"
-SESSION_SECRET  = os.getenv("SESSION_SECRET", _DEFAULT_SECRET)
+_DEFAULT_SECRET = "drivelegal-dev-secret-change-me-in-production"   # never used to sign: kept only to refuse it
+_SECRET_FILE = Path(__file__).resolve().parent / "data" / ".session_secret"
 
-if SESSION_SECRET == _DEFAULT_SECRET:
+
+def _load_secret() -> str:
+    """SESSION_SECRET from the environment, else a random per-install secret kept
+    in backend/data/.session_secret (git-ignored, mode 600). The public default is
+    never used, so tokens can't be forged from the repo."""
+    env = os.getenv("SESSION_SECRET", "").strip()
+    if env and env != _DEFAULT_SECRET:
+        return env
     if os.getenv("DRIVELEGAL_ENV", "dev").lower() in ("prod", "production"):
-        raise RuntimeError(
-            "SESSION_SECRET must be set in production — refusing to start with "
-            "the built-in dev secret (JWTs would be forgeable)."
-        )
-    log.warning(
-        "Using the built-in dev SESSION_SECRET — set the SESSION_SECRET env var "
-        "before deploying (current JWTs are forgeable)."
-    )
+        raise RuntimeError("SESSION_SECRET must be set in production.")
+    try:
+        if _SECRET_FILE.exists():
+            s = _SECRET_FILE.read_text().strip()
+            if len(s) >= 32:
+                return s
+        import secrets
+        _SECRET_FILE.parent.mkdir(parents=True, exist_ok=True)
+        s = secrets.token_hex(32)
+        _SECRET_FILE.write_text(s)
+        os.chmod(_SECRET_FILE, 0o600)
+        log.info("Generated a local SESSION_SECRET at %s", _SECRET_FILE)
+        return s
+    except OSError:
+        import secrets
+        log.warning("Could not persist a SESSION_SECRET — using a per-process one (tokens reset on restart).")
+        return secrets.token_hex(32)
+
+
+SESSION_SECRET = _load_secret()
 
 JWT_ALGORITHM  = "HS256"
 JWT_EXPIRY_SEC = 30 * 24 * 3600   # 30 days
@@ -208,6 +227,16 @@ def link_session_to_user(session_id: str, user_id: str) -> None:
             (user_id, session_id),
         )
     conn.close()
+
+
+def get_session_owner(session_id: str) -> Optional[str]:
+    """The device user a session belongs to (None = created without a token)."""
+    conn = _get_conn()
+    try:
+        row = conn.execute("SELECT user_id FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    finally:
+        conn.close()
+    return row[0] if row and row[0] else None
 
 
 def _rows_to_session_list(rows) -> list:

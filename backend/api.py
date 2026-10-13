@@ -82,6 +82,7 @@ from auth            import (
     link_session_to_user,
     get_user_sessions,
     get_anonymous_sessions,
+    get_session_owner,
 )
 from patch_engine        import get_update_status, get_all_patches
 from update_orchestrator import start_update_background, is_running, last_summary
@@ -422,6 +423,35 @@ async def health():
 # ── Sessions: legacy + new ───────────────────────────────────────────────────
 
 
+# ── Access control + rate limit (audit: any session was readable without its owner) ──
+from fastapi import Request as _Request
+import collections as _collections
+import time as _time
+
+
+def _authorize_session(session_id: str, current_user: Optional[dict] = Depends(get_current_user)) -> None:
+    """A session created by a device user can only be used with that user's token.
+    Sessions created without a token stay capability URLs (unguessable 128-bit ids)."""
+    owner = get_session_owner(session_id)
+    if owner and (not current_user or current_user.get("id") != owner):
+        raise HTTPException(status_code=404, detail=f"Unknown session_id: {session_id}")
+
+
+_RATE: dict = _collections.defaultdict(_collections.deque)
+_RATE_LIMIT = int(os.getenv("TURN_RATE_LIMIT", "40"))        # turns per minute per device / IP
+
+
+def _rate_limit(request: _Request, current_user: Optional[dict] = Depends(get_current_user)) -> None:
+    key = (current_user or {}).get("id") or (request.client.host if request.client else "anon")
+    now = _time.time()
+    q = _RATE[key]
+    while q and now - q[0] > 60:
+        q.popleft()
+    if len(q) >= _RATE_LIMIT:
+        raise HTTPException(status_code=429, detail="Too many messages — wait a moment and try again.")
+    q.append(now)
+
+
 @app.post("/api/session/start")
 async def session_start():
     """Legacy entry point — defaults to static mode and registers the session
@@ -473,7 +503,7 @@ async def sessions_list(current_user: Optional[dict] = Depends(get_current_user)
     return {"sessions": out}
 
 
-@app.get("/api/sessions/{session_id}/history")
+@app.get("/api/sessions/{session_id}/history", dependencies=[Depends(_authorize_session)])
 async def sessions_history(session_id: str):
     store = get_chat_store()
     row = store.get_session(session_id)
@@ -492,7 +522,7 @@ async def sessions_history(session_id: str):
     }
 
 
-@app.delete("/api/sessions/{session_id}")
+@app.delete("/api/sessions/{session_id}", dependencies=[Depends(_authorize_session)])
 async def sessions_delete(session_id: str):
     get_session_store().delete(session_id)
     get_chat_store().delete_session(session_id)
@@ -502,7 +532,7 @@ async def sessions_delete(session_id: str):
 # ── Legacy single delete (kept for the reset button) ─────────────────────────
 
 
-@app.delete("/api/session/{session_id}")
+@app.delete("/api/session/{session_id}", dependencies=[Depends(_authorize_session)])
 async def session_delete(session_id: str):
     get_session_store().delete(session_id)
     get_chat_store().delete_session(session_id)
@@ -512,7 +542,7 @@ async def session_delete(session_id: str):
 # ── Mode toggle ──────────────────────────────────────────────────────────────
 
 
-@app.put("/api/session/{session_id}/mode")
+@app.put("/api/session/{session_id}/mode", dependencies=[Depends(_authorize_session)])
 async def session_set_mode(session_id: str, body: ModeBody):
     s   = _get_session_or_404(session_id)
     dm  = get_dialog_manager()
@@ -526,7 +556,7 @@ async def session_set_mode(session_id: str, body: ModeBody):
 # ── Slot / geo / turn ────────────────────────────────────────────────────────
 
 
-@app.put("/api/session/{session_id}/geo_mode")
+@app.put("/api/session/{session_id}/geo_mode", dependencies=[Depends(_authorize_session)])
 async def session_geo_mode(session_id: str, body: GeoModeBody):
     s   = _get_session_or_404(session_id)
     dm  = get_dialog_manager()
@@ -535,7 +565,7 @@ async def session_geo_mode(session_id: str, body: GeoModeBody):
     return _envelope(s, out)
 
 
-@app.post("/api/session/{session_id}/geo/pin")
+@app.post("/api/session/{session_id}/geo/pin", dependencies=[Depends(_authorize_session)])
 async def session_geo_pin(session_id: str, body: PinBody):
     s   = _get_session_or_404(session_id)
     dm  = get_dialog_manager()
@@ -546,7 +576,7 @@ async def session_geo_pin(session_id: str, body: PinBody):
     return _envelope(s, out)
 
 
-@app.post("/api/session/{session_id}/geo/manual")
+@app.post("/api/session/{session_id}/geo/manual", dependencies=[Depends(_authorize_session)])
 async def session_geo_manual(session_id: str, body: ManualLocationBody):
     s   = _get_session_or_404(session_id)
     dm  = get_dialog_manager()
@@ -565,7 +595,7 @@ async def session_geo_manual(session_id: str, body: ManualLocationBody):
     return _envelope(s, out)
 
 
-@app.post("/api/session/{session_id}/slot")
+@app.post("/api/session/{session_id}/slot", dependencies=[Depends(_authorize_session)])
 async def session_slot(session_id: str, body: SlotBody):
     s  = _get_session_or_404(session_id)
     dm = get_dialog_manager()
@@ -579,7 +609,7 @@ async def session_slot(session_id: str, body: SlotBody):
     return _envelope(s, out)
 
 
-@app.post("/api/session/{session_id}/turn")
+@app.post("/api/session/{session_id}/turn", dependencies=[Depends(_authorize_session), Depends(_rate_limit)])
 async def session_turn(session_id: str, body: TurnBody):
     s  = _get_session_or_404(session_id)
     # F3: transient, per-call flag. Set it only for the duration of this turn
@@ -600,7 +630,7 @@ async def session_turn(session_id: str, body: TurnBody):
     return _envelope(s, out)
 
 
-@app.get("/api/session/{session_id}/updates")
+@app.get("/api/session/{session_id}/updates", dependencies=[Depends(_authorize_session)])
 async def session_updates(session_id: str):
     """Refined answers produced in the background since the last turn
     (self-hosted LLM mode). Each one replaces the answer on screen."""
@@ -612,7 +642,7 @@ async def session_updates(session_id: str):
     return {"updates": [_envelope(s, u) for u in ups], "refining": bool(s.get("_refining"))}
 
 
-@app.post("/api/session/{session_id}/revert_location")
+@app.post("/api/session/{session_id}/revert_location", dependencies=[Depends(_authorize_session)])
 async def session_revert_location(session_id: str):
     s   = _get_session_or_404(session_id)
     dm  = get_dialog_manager()

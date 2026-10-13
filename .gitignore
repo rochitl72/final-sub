@@ -33,3 +33,4 @@ Thumbs.db
 *.swp
 *.swo
 eval_out/
+backend/data/.session_secret

@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(Path(__file__).parent))
 os.chdir(ROOT / "backend")
 os.environ.setdefault("SESSION_SECRET", "golden-suite-local-only")
+os.environ.setdefault("TURN_RATE_LIMIT", "1000000")     # the suite sends hundreds of turns a minute
 for line in (ROOT / ".env").read_text().splitlines() if (ROOT / ".env").exists() else []:
     if "=" in line and not line.strip().startswith("#"):
         k, v = line.split("=", 1)

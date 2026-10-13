@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run offline checks (no Ollama, no server required).
 set -eo pipefail
+export TURN_RATE_LIMIT=1000000   # test suites send far more than a person can
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
