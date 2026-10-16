@@ -240,7 +240,8 @@ class UnderstandingUnits(unittest.TestCase):
         self.assertNotIn("5,000", card["what_to_do_next"] or "")      # central amount dropped
         drunk = e.quick_fine("IMPAIRED_DRUNK", "TN", "CHN", "LMV")
         self.assertEqual(drunk["fine_repeat"], 15000)                  # filled from central
-        self.assertEqual(drunk["fine_repeat_source"], "central")
+        # v3: equal local and verified first amounts → the verified central row is used outright
+        self.assertEqual(drunk.get("fine_repeat_source") or drunk.get("fine_source"), "central")
         self.assertEqual(ground_amounts("Pay ₹500; then ₹9,999 more.", {500}), "Pay ₹500.")
 
     def test_llm_lead_sanitised(self):

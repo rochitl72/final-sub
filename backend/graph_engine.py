@@ -491,9 +491,14 @@ class GraphEngine:
                         return n
             for nid in nids:
                 n = self.nodes.get(nid, {})
-                if not n.get("vehicle_class"):
+                if n.get("vehicle_class") in (None, "", "default"):     # applies to every vehicle
                     return n
-            return self.nodes.get(nids[0])
+            # v3: never fall back to a row written for a different vehicle class (a
+            # truck must not get the two-wheeler amount); the broader schedule answers.
+            if vc:
+                return None
+            classes = {self.nodes.get(nid, {}).get("vehicle_class") for nid in nids}  # one class only → safe
+            return self.nodes.get(nids[0]) if len(classes) == 1 else None
 
         levels = []
         if city_code:
@@ -506,7 +511,41 @@ class GraphEngine:
             return None
 
         src, node = levels[0]
+        # v3 provenance precedence: an unverified local amount does not outrank a figure
+        # the audit verified (or corrected) against the Act. The local figure is kept
+        # as a note so the user still sees it.
+        local_note = None
+        switched = False
+        if node.get("verify_status") == "unverified":
+            sure = next(((s_, n_) for s_, n_ in levels[1:] if n_.get("verify_status") in ("verified", "corrected")), None)
+            if sure:
+                amt, act = node.get("first_offence"), sure[1].get("first_offence")
+                vio = self.get_violation(violation_code) or {}
+                place = {"city": "The city's", "state": "The state's"}.get(src, "A local")
+                if not amt or not act or amt == act:
+                    use_act = True                     # same figure: show it with the verified label
+                elif amt > act:
+                    use_act = True                     # a state can't compound above the Act's amount
+                    local_note = (f"{place} own schedule lists ₹{amt:,}, above what the Act allows, so the amount "
+                                  "shown is the Motor Vehicles Act figure.")
+                elif vio.get("compoundable") is False:
+                    use_act = True                     # non-compoundable: no state compounding amount applies
+                    local_note = (f"{place} own schedule lists ₹{amt:,}, but this offence can't be compounded "
+                                  "on the spot, so the court applies the Motor Vehicles Act figure.")
+                else:
+                    use_act = False                    # a lower state compounding amount is lawful (s.200)
+                    local_note = (f"This is {place.lower()} compounding amount (unverified); the Motor Vehicles "
+                                  f"Act allows up to ₹{act:,}.")
+                if use_act:
+                    src, node = sure
+                    switched = True
         out = {**node, "fine_source": src}
+        if switched:
+            # the verified figure is the Act's, but the answer is still for this place
+            out["state_code"] = state_code or out.get("state_code")
+            out["city_code"] = city_code or out.get("city_code")
+        if local_note:
+            out["verify_note"] = " ".join(filter(None, [out.get("verify_note"), local_note]))
         # A city/state schedule often only restates the first-offence amount.
         # Fill repeat / imprisonment from the next broader schedule so users
         # don't see "Repeat: varies" when the MV Act does specify it.
