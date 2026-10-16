@@ -26,6 +26,7 @@ ap.add_argument("--ai", action="store_true")
 ap.add_argument("-k", nargs="*")
 ap.add_argument("--min", type=int, default=0)
 ap.add_argument("-v", action="store_true", help="print every turn")
+ap.add_argument("--cases", default="cases", help="cases module (cases = audit probes, holdout = unseen set)")
 args = ap.parse_args()
 if not args.ai:
     os.environ["LLM_PROVIDER"] = "none"          # rules run never touches a network LLM
@@ -61,7 +62,9 @@ llm_provider.ollama_chat = _counted
 
 from fastapi.testclient import TestClient  # noqa: E402
 import api  # noqa: E402
-from cases import CASES, MENU  # noqa: E402
+import importlib  # noqa: E402
+from cases import MENU  # noqa: E402
+CASES = importlib.import_module(args.cases).CASES
 
 client = TestClient(api.app)
 client.__enter__()
@@ -95,6 +98,14 @@ def check(env, exp, n_calls):
     for c in exp.get("not", []):
         if c in have:
             bad.append(f"unwanted {c}")
+    if exp.get("any") and not set(exp["any"]) & have:
+        bad.append(f"none of {exp['any']}")
+    if exp.get("nocodes") and have:
+        bad.append(f"charged {sorted(have)}")
+    me = person(env, "You")
+    for c in exp.get("not_self_codes", []):
+        if me and c in {o.get("code") for o in me.get("offences") or []}:
+            bad.append(f"user charged {c}")
     for key, w in (exp.get("who") or {}).items():
         p = person(env, key)
         if not p:

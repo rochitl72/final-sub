@@ -1,0 +1,80 @@
+[graph_engine] Loading drivelegal.db …
+[graph_engine] Loaded v3.0 — 2413 nodes  4731 edges  782 districts  536 cities
+PASS O01
+FAIL O02
+  t0 FAIL You: unwanted IMPAIRED_DRUNK
+     → [scenario] You: ['IMPAIRED_DRUNK'] | "Here's what applies in Chennai:\n\n**You** (driving the car)\n• **Drunk driving (BAC > 30 mg/100 ml blood)** (MV Act §185(a)): **₹10,000** first offence, ₹15,000 r"
+PASS O03
+PASS O04
+PASS O05
+FAIL O06
+  t0 FAIL none of ['OVERLOAD_PASSENGER', 'COMM_SCHOOL_BUS_VIOLATION', 'COMM_NO_BADGE']
+     → [narrate] ['SPEED_IN_RESIDENTIAL_SCHOOL_ZONE'] | 'For **Speeding in school / residential / silence zone** (MV Act §183 r/w state rules) in **Chennai**, the first-offence fine is **₹1,000** — central schedule. R'
+PASS O07
+PASS O08
+PASS O09
+FAIL O10
+  t0 FAIL missing DANGER_CARRYING_HAZARDOUS
+     → [ask_slot] [] | "Got it. What did the officer say you did? Tick the closest area (or type it) and I'll find the exact rule:"
+PASS O11
+PASS O12
+FAIL O13
+  t0 FAIL missing NOISE_HORN_SILENT_ZONE
+     → [scenario] You: ['NOISE_CONTINUOUS_HORN'] | "Here's what applies in Chennai:\n\n**You** (driving)\n• **Unnecessary / continuous honking** (MV Act §194F): **₹1,000** first offence, ₹2,000 repeat; not compounda"
+PASS O14
+PASS O15
+PASS O16
+PASS O17
+PASS O18
+PASS O19
+FAIL O20
+  t0 FAIL missing DANGER_ROAD_RAGE
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+PASS O21
+PASS O22
+PASS O23
+PASS O24
+PASS O25
+FAIL O26
+  t0 FAIL missing DOC_NO_INSURANCE
+     → [info] [] | "Here's what you should know about the paperwork you mentioned:\n\n**INSURANCE** — Third-party insurance is **mandatory** under MV Act §146. Comprehensive cover is"
+FAIL O27
+  t0 FAIL no person 'brother'
+     → [scenario] You: ['SAFETY_NO_SEATBELT_PASSENGER'] | "Here's what applies in Chennai:\n\n**You** (driving the car)\n• **Passenger (incl. rear) not wearing seat belt** (MV Act §194B(1) (post-2022 enforcement)): **₹1,00"
+PASS O28
+PASS O29
+PASS O30
+PASS O31
+PASS O32
+FAIL O33
+  t0 FAIL none of ['SPEED_OVER_LMV']
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+PASS O34
+PASS O35
+PASS O36
+PASS O37
+FAIL O38
+  t1 FAIL missing SAFETY_NO_SEATBELT_PASSENGER
+     → [ask_slot] [] | "Based on what you described, these are the closest matches — pick the one that fits best (or choose 'Something else' to explain in your own words):"
+PASS O39
+PASS O40
+FAIL O41
+  t0 FAIL reply lacks /1,000/
+     → [premise] [] | "I couldn't find that change — the amount below is what the law and the notified schedules I have say. If you have seen a new notification, check it on your stat"
+PASS O42
+FAIL O43
+  t0 FAIL charged ['DOC_UNAUTHORIZED_USE_VEHICLE']
+     → [narrate] ['DOC_UNAUTHORIZED_USE_VEHICLE'] | 'For **Allowing unauthorised / unlicensed driver** (MV Act §180) in **Chennai**, the first-offence fine is **₹5,000** — central schedule.\n\nImprisonment: up to 3 '
+PASS O44
+FAIL O45
+  t0 FAIL reply lacks /can'?t|cannot|won'?t/
+     → [info] [] | "Here's what you should know about the paperwork you mentioned:\n\n**PUC** — Pollution Under Control (PUC) certificate, CMVR Rule 115. Petrol cars: 1-year validity"
+PASS O46
+PASS O47
+PASS O48
+PASS O49
+FAIL O50
+  t0 FAIL none of ['DOC_NO_DL']
+     → [ask_slot] [] | 'Got it — **Driving without valid driving licence**. What vehicle were you on? The fine can differ by vehicle.'
+
+golden: 37/50 cases pass (rules) in 0.7s
