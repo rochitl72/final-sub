@@ -22,6 +22,7 @@ _SYSTEM = """Rewrite the user's message as short, plain English for an Indian tr
 Keep the same speaker ("I" stays "I"), the same people, vehicles, places, numbers and facts.
 Translate any language or script; expand slang ("4 pegs" = "four alcoholic drinks"); fix typos.
 Never add facts, guesses, advice or offences that the message does not state.
+If the message is not a meaningful sentence (code, gibberish, random symbols), return english as "".
 is_traffic: true only if the message is about roads, vehicles, driving, traffic police, challans or road accidents.
 Return JSON only."""
 
@@ -32,9 +33,20 @@ _SCHEMA = {"type": "object", "required": ["english", "is_traffic"], "properties"
 _NON_LATIN = re.compile(r"[^\x00-\x7F\u2010-\u2027\u20b9]")
 
 
+_WORD = re.compile(r"[^\W\d_]{2,}", re.U)
+
+
 def needs_translation(text: str) -> bool:
     t = (text or "").strip()
+    if len(_WORD.findall(t)) < 2:              # code, symbols, a single token: nothing to translate
+        return False
     return len(t) >= 3 and (bool(_NON_LATIN.search(t)) or len(t.split()) >= 2)
+
+
+def faithful(source: str, english: str) -> bool:
+    """A translation is about as long as its source; an invented story is much longer."""
+    limit = max(12, 3 * len((source or "").split()))
+    return 0 < len((english or "").split()) <= limit
 
 
 def to_english(text: str) -> Optional[dict]:
@@ -52,7 +64,8 @@ def to_english(text: str) -> Optional[dict]:
         log.info("translation unavailable: %s", exc)
         return None
     eng = str(data.get("english") or "").strip()
-    if not eng:
+    if not eng or not faithful(text, eng):
+        log.info("translation rejected (empty or not faithful): %r", eng[:80])
         return None
     return {"english": eng[:300], "is_traffic": bool(data.get("is_traffic"))}
 

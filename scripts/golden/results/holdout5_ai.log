@@ -1,0 +1,84 @@
+[graph_engine] Loading drivelegal.db …
+[graph_engine] Loaded v3.0 — 2413 nodes  4731 edges  782 districts  536 cities
+FAIL V01
+  t0 FAIL state TN != GA
+     → [scenario] You: ['SAFETY_NO_HELMET_RIDER'] | "Here's what applies in Chennai:\n\n**You** (riding the scooter)\n• **Rider not wearing helmet** (MV Act §194D): **₹1,000** first offence.\n• Licence / vehicle: Lice"
+PASS V02
+PASS V03
+PASS V04
+FAIL V05
+  t0 FAIL topic menu
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+PASS V06
+PASS V07
+FAIL V08
+  t0 FAIL missing SAFETY_NO_SEATBELT_PASSENGER
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+PASS V09
+FAIL V10
+  t0 FAIL topic menu
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+PASS V11
+FAIL V12
+  t0 FAIL none of ['MOD_FANCY_NUMBERPLATE', 'MOD_HSRP_MISSING']
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+PASS V13
+PASS V14
+PASS V15
+FAIL V16
+  t0 FAIL topic menu
+     → [ask_slot] [] | "Got it. What did the officer say you did? Tick the closest area (or type it) and I'll find the exact rule:"
+PASS V17
+PASS V18
+PASS V19
+PASS V20
+PASS V21
+FAIL V22
+  t0 FAIL missing DOC_NO_INSURANCE
+     → [info] [] | "Here's what you should know about the paperwork you mentioned:\n\n**INSURANCE** — Third-party insurance is **mandatory** under MV Act §146. Comprehensive cover is"
+FAIL V23
+  t0 FAIL missing DOC_NO_DL
+     → [ask_slot] [] | "Got it. What did the officer say you did? Tick the closest area (or type it) and I'll find the exact rule:"
+PASS V24
+PASS V25
+PASS V26
+PASS V27
+PASS V28
+PASS V29
+FAIL V30
+  t1 FAIL topic menu
+     → [ask_slot] [] | "_I read this as: “Is the fine per person or per vehicle?”_ — tell me if I got it wrong.\n\nI couldn't match that to a specific rule near Chennai yet — which area "
+PASS V31
+PASS V32
+FAIL V33
+  t1 FAIL missing DOC_UNDERAGE
+     → [narrate] [] | "Noted — the rider/driver is 17, a minor. Under **MV Act §199A** the guardian or vehicle owner is held responsible: a ₹25,000 fine and up to 3 years' imprisonmen"
+FAIL V34
+  t1 FAIL topic menu
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+FAIL V35
+  t0 FAIL missing SAFETY_NO_SEATBELT_PASSENGER
+     → [scenario] You: ['SAFETY_NO_SEATBELT_DRIVER'] | "Here's what applies in Chennai:\n\n**You** (driving the car)\n• **Driver not wearing seat belt** (MV Act §194B(1)): **₹1,000** first offence.\n\nAssumed: first offen"
+PASS V36
+PASS V37
+PASS V38
+PASS V39
+PASS V40
+PASS V41
+FAIL V42
+  t0 FAIL charged ['IMPAIRED_DRUNK', 'SAFETY_NO_SEATBELT_DRIVER', 'SIGNAL_DISOBEY_POLICE_SIGNAL']
+     → [scenario] You: ['SIGNAL_DISOBEY_POLICE_SIGNAL']; The truck driver: ['IMPAIRED_DRUNK', 'SAFETY_NO_SEATBELT_DRIVER'] | '_I read this as: “I want to report a traffic violation. I was driving my car on the highway from Delhi to Gurgaon. I saw a truck driver drinking four alcoholic '
+PASS V43
+PASS V44
+PASS V45
+PASS V46
+FAIL V47
+  t0 FAIL topic menu
+     → [ask_slot] [] | "Got it. What did the officer say you did? Tick the closest area (or type it) and I'll find the exact rule:"
+PASS V48
+FAIL V49
+  t0 FAIL charged ['DOC_UNAUTHORIZED_USE_VEHICLE']
+     → [narrate] ['DOC_UNAUTHORIZED_USE_VEHICLE'] | 'For **Allowing unauthorised / unlicensed driver** (MV Act §180) in **Chennai**, the first-offence fine is **₹5,000** — central schedule.\n\nImprisonment: up to 3 '
+PASS V50
+
+golden: 35/50 cases pass (ai) in 239.0s
