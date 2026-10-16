@@ -106,6 +106,8 @@ def check(env, exp, n_calls):
         fr = person(env, "friend")
         if fr and "IMPAIRED_DRUNK" in {o.get("code") for o in fr.get("offences") or []}:
             bad.append("friend (not driving) charged with drunk driving")
+    if exp.get("nocodes_new") and env.get("intent") not in ("scenario", "scenario_update") and have:
+        bad.append(f"charged on a follow-up question {sorted(have)}")
     me = person(env, "You")
     for c in exp.get("not_self_codes", []):
         if me and c in {o.get("code") for o in me.get("offences") or []}:
