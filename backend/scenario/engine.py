@@ -312,6 +312,17 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         return None
     use_llm = not session.get("_force_rules")
 
+    # 0. v3 guardrails and case follow-ups — deterministic, no LLM.
+    from . import guards
+    g = guards.respond(session, text)
+    if g:
+        return g
+    if session.get("scenario"):
+        fu = guards.followup(session, text)
+        if fu:
+            return fu
+    premise = guards.premise_lead(text)
+
     # 1. Answer to our own question.
     q = session.get("scenario_q")
     if q and session.get("scenario"):
@@ -355,10 +366,12 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         # same answer in the background (the app polls /updates).
         _start_refinement(session, text, rules, complex_)
         if not _story_result(rules_result, rules):
+            if premise:
+                return guards._envelope(session, text, premise, "premise")
             return None                      # nothing to analyse: the regular pipeline answers
         session["scenario_asked"] = []
         try:
-            out = _render(session, text, scn)
+            out = _render(session, text, scn, lead=premise or "")
         except Exception:
             log.exception("scenario render failed")
             return None
@@ -377,10 +390,12 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
                 log.exception("scenario reasoner failed on LLM extraction")
                 scn = rules
     if not (complex_ and not _is_general_question(text) or _story_result(rules_result, scn)):
+        if premise:
+            return guards._envelope(session, text, premise, "premise")
         return None
     session["scenario_asked"] = []
     try:
-        return _render(session, text, scn)
+        return _render(session, text, scn, lead=premise or "")
     except Exception:
         log.exception("scenario render failed")
         return None

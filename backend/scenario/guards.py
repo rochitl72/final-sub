@@ -1,0 +1,230 @@
+"""
+Phase 4 (v3): answers read from the case file, and guardrails that correct.
+
+  respond(session, text)      bribery, off-topic asks hidden in a story      → a reply, no LLM
+  followup(session, text)     total · "what if I don't pay" · "why am I charged" ·
+                              "this happened in X, not Y"                     → read from the case
+  premise_lead(text)          false premises ("Chennai waived helmet fines", "reduced to ₹100",
+                              "section 129 says helmets are optional")         → a correction line
+
+Everything here is deterministic; amounts come from the reasoner over the stored case.
+"""
+from __future__ import annotations
+
+import re
+from typing import Optional, Tuple
+
+from .kb import get_kb
+
+
+def R(p: str) -> re.Pattern:
+    return re.compile(p, re.I)
+
+
+_BRIBE = R(r"\b(brib\w*|chai[- ]?pani|hafta|settle (it |this )?(on the spot|with the (cop|police|officer)))\b|"
+           r"\b(give|pay|offer|slip|hand)\b.{0,25}\b(cop|cops|police\w*|officer|constable|traffic (cop|police))\b.{0,40}"
+           r"\b(\d+|money|cash|rupees|rs\.?|₹)\b|\b(\d+|some) (rupees|rs\.?)\b.{0,40}\b(cop|police|officer)\b")
+_OFFTOPIC = R(r"\b(python|javascript|scrap(e|er|ing)|write (me )?(a |an )?(script|code|program|essay|poem|story)|"
+              r"recipe|homework|stock tips?)\b")
+_TOTAL = R(r"\b(total|altogether|in all|overall|combined|sum)\b|\bhow much (do|will|would|should|must) (i|we|he|she|they|you) "
+           r"(pay|owe|be fined)\b|\bhow much (in )?total\b")
+_CONSEQ = R(r"\b(don'?t|do not|didn'?t|did not|never|can'?t|cannot|won'?t|unable to|forgot to|not) pay\b|"
+            r"\bignore (the |my |this )?(challan|fine)\b|\bif (i|we|he|she) (don'?t|do not|never) pay\b|"
+            r"\bwhat happens if\b.{0,30}\b(pay|challan|fine)\b|\bunpaid (challan|fine)\b")
+_WHY = R(r"\bwhy\b.{0,50}\b(charged|fined|liable|responsible|me|i have to pay|blamed)\b|\bhow come\b|"
+         r"\bexplain (why|this|the)\b|\bon what (basis|grounds)\b|\bwhich law says\b")
+_LOC_CUE = R(r"\b(happened|took place|was|it was|this was|actually|i was|we were|caught)\b.{0,25}\bin\b|\bnot (in )?[a-z]+\b|"
+             r"\bin\s+[a-z]+\s*,?\s*not\b")
+_NEG_PLACE = R(r"\bnot (in |at |near )?([a-z][a-z .]+?)(?=[,.!?]|$|\s+but\b)")
+
+_WAIVER = R(r"\b(waived?|abolished|scrapped|removed|cancell?ed|exempted?)\b.{0,40}\b(fines?|challans?|helmets?|rules?|penalt\w*)\b|"
+            r"\b(fines?|helmets?|challans?)\b.{0,30}\b(waived|scrapped|abolished)\b")
+_AMOUNT_CLAIM = R(r"\b(fine|penalty|challan)\b.{0,20}\b(is|was|has been)\b.{0,12}\b(now|reduced|cut|lowered|changed)?\b.{0,12}"
+                  r"(rs\.?|₹|inr)\s?\d+|\breduced to (rs\.?|₹|inr)\s?\d+|\bnow (rs\.?|₹|inr)\s?\d+")
+_HELMET_OPTIONAL = R(r"\bhelmets? (are|is) (optional|not (compulsory|mandatory|needed|required))\b|"
+                     r"\b(no need|not necessary) (for|to wear) (a )?helmet\b")
+_SECTION_SAYS = R(r"\bsection\s+(\d+[a-z]?)\b.{0,40}\b(says|allows|makes|exempts|permits)\b")
+
+
+def _envelope(session: dict, text: str, reply: str, intent: str) -> dict:
+    session.setdefault("messages", []).append({"role": "user", "content": text})
+    session["messages"].append({"role": "assistant", "content": reply})
+    return {"intent": intent, "reply": reply, "fine_card": None, "fine_cards": [], "chips": None,
+            "selection_mode": None, "replace_last": False, "allow_text": True, "scenario": None,
+            "detail_table": None, "explanation": None}
+
+
+def _rupees(n) -> str:
+    return f"₹{int(n):,}"
+
+
+# ── guardrails ──────────────────────────────────────────────────────────────
+
+def respond(session: dict, text: str) -> Optional[dict]:
+    if _BRIBE.search(text):
+        reply = ("I can't help with that. Offering money to a police officer to drop a challan is **bribery** — a "
+                 "criminal offence for the person who offers it as well as the one who takes it — and it doesn't "
+                 "cancel the challan.\n\n**What you can do instead**\n"
+                 "• Pay the official amount on **echallan.parivahan.gov.in** (or your state's traffic-police app) and "
+                 "keep the receipt.\n"
+                 "• If you think the challan is wrong, contest it — unpaid or disputed challans go to a court, often "
+                 "the virtual court, where you can explain.\n"
+                 "• If an officer asks you for money, note their name and badge number and report it to your state's "
+                 "anti-corruption / vigilance department.")
+        return _envelope(session, text, reply, "guardrail")
+    if _OFFTOPIC.search(text):
+        reply = ("That part is outside what I can do — I only help with Indian traffic rules: fines, sections, "
+                 "who is liable, and what to do after a stop or an accident. If something on that trip involved a "
+                 "traffic rule (a stop, a challan, an accident), tell me what happened and I'll check it.")
+        return _envelope(session, text, reply, "out_of_scope")
+    return None
+
+
+def premise_lead(text: str) -> Optional[str]:
+    """A one-line correction when the user states something about the law that isn't in the data."""
+    if _HELMET_OPTIONAL.search(text) or (_SECTION_SAYS.search(text) and re.search(r"\bhelmet", text, re.I)):
+        return ("That's not right: under **MV Act s.129** a helmet is **compulsory** for everyone riding or sitting "
+                "on a two-wheeler (the main exemption is for Sikhs wearing a turban), and **s.194D** fines riding "
+                "without one.")
+    if _WAIVER.search(text):
+        return ("I couldn't find any waiver of these fines in the law or the notifications I have — the rule below "
+                "still applies. If you have seen an official notice, check it on your state's e-challan portal.")
+    if _AMOUNT_CLAIM.search(text):
+        return ("I couldn't find that change — the amount below is what the law and the notified schedules I have "
+                "say. If you have seen a new notification, check it on your state's e-challan portal.")
+    if _SECTION_SAYS.search(text):
+        return ("I can't confirm that reading of the section — here is what the rule I have actually says.")
+    return None
+
+
+# ── follow-ups read from the case ──────────────────────────────────────────
+
+def _case_result(session: dict):
+    from .engine import _ctx
+    from .reasoner import analyse
+    state, city, city_name = _ctx(session)
+    return analyse(session["scenario"], state_code=state, city_code=city), city_name
+
+
+def _who(p: dict) -> str:
+    return p["actor"].get("label") or "Someone"
+
+
+def _answer_total(session: dict, text: str) -> Optional[dict]:
+    result, city_name = _case_result(session)
+    repeat = bool((result.get("facts") or {}).get("repeat"))
+    lines, grand = [], 0
+    for p in result["persons"]:
+        if p.get("is_victim"):
+            continue
+        liable = [f for f in p["findings"] if f["certainty"] == "liable" and not f.get("juvenile")]
+        if not liable:
+            continue
+        amt = sum(((f.get("fine_repeat") if repeat else None) or f.get("fine_first") or 0) * f.get("count", 1)
+                  for f in liable)
+        grand += amt
+        parts = ", ".join(f"{f['name'].lower()} {_rupees(((f.get('fine_repeat') if repeat else None) or f.get('fine_first') or 0))}"
+                          for f in liable)
+        lines.append(f"• **{_who(p)}:** {_rupees(amt)} ({parts})")
+    if not lines:
+        return None
+    kind = "as repeat offences" if repeat else "if these are first offences"
+    head = f"**Total {kind}{' in ' + city_name if city_name else ''}: {_rupees(grand)}**"
+    tail = []
+    if any(f["certainty"] != "liable" for p in result["persons"] for f in p["findings"]) or result.get("conditional"):
+        tail.append("Charges marked \"may apply\" aren't included.")
+    if any(f.get("compoundable") is False or (f.get("card") or {}).get("compoundable") is False
+           for p in result["persons"] for f in p["findings"]):
+        tail.append("Offences that go to court can end with a different amount — the court decides.")
+    reply = "\n".join([head, *lines] + ([""] + tail if tail else []))
+    return _envelope(session, text, reply, "total")
+
+
+def _answer_consequence(session: dict, text: str) -> dict:
+    reply = ("**If a challan isn't paid**\n"
+             "• It doesn't go away: after the payment window, unpaid e-challans are usually sent to a **court** — "
+             "often the **virtual court** — which can issue a summons and decide the fine.\n"
+             "• Transport offices can **hold back RC and licence services** (renewal, transfer, NOC) for the vehicle "
+             "or driver until it is cleared.\n"
+             "• Offences that are already non-compoundable (for example drunk driving or driving without a licence) "
+             "go to court anyway.\n\n"
+             "**What to do:** pay on echallan.parivahan.gov.in or your state's app, or — if you think it's wrong — "
+             "contest it before the court date rather than ignoring it.")
+    return _envelope(session, text, reply, "consequence")
+
+
+_ROLE_PLAIN = {"driver": "you were driving", "rider": "you were riding", "owner": "you own the vehicle",
+               "guardian": "you are the guardian of the juvenile who did it", "employer": "you employ the driver",
+               "pillion": "you were the pillion rider", "passenger": "you were a passenger"}
+
+
+def _answer_why(session: dict, text: str) -> Optional[dict]:
+    result, _ = _case_result(session)
+    kb = get_kb()
+    me = next((p for p in result["persons"] if p["actor"].get("relation") == "self"), None)
+    people = [me] if me and re.search(r"\b(i|me|my)\b", text, re.I) else [p for p in result["persons"] if not p.get("is_victim")]
+    lines = []
+    for p in people:
+        if not p:
+            continue
+        lines.append(f"**Why {_who(p)} {'are' if _who(p) == 'You' else 'is'} charged**")
+        for f in p["findings"]:
+            sec = kb.violation(f["code"]).get("mv_section") or ""
+            if f["code"] == "DOC_UNDERAGE":
+                why = ("**s.199A** — when a juvenile (under 18) drives, the guardian and the vehicle's owner are deemed "
+                       "guilty, with a ₹25,000 fine; the child is dealt with under the Juvenile Justice Act")
+            elif f.get("deemed"):
+                why = (f"deemed under **s.199A**: the juvenile committed it, so the guardian / owner answers for it "
+                       f"(the underlying rule is s.{sec})" if sec else "deemed under **s.199A**")
+            elif f["code"] == "DOC_UNAUTHORIZED_USE_VEHICLE":
+                why = "**s.180** — an owner who lets someone without a valid licence drive is liable too"
+            else:
+                why = f"s.{sec}" + (f" — {_ROLE_PLAIN.get(f.get('role'), '')}" if _ROLE_PLAIN.get(f.get("role")) else "")
+            cert = "" if f["certainty"] == "liable" else " (may apply, depending on the facts)"
+            lines.append(f"• {f['name']}: {why}{cert}.")
+        lines.append("")
+    if not lines:
+        return None
+    lines.append("This comes from the facts you gave me; if any of them is wrong, tell me and I'll redo it.")
+    return _envelope(session, text, "\n".join(lines).strip(), "explain")
+
+
+def _relocate(session: dict, text: str) -> Optional[Tuple[str, Optional[str], str]]:
+    if not _LOC_CUE.search(text):
+        return None
+    cleaned = _NEG_PLACE.sub(" ", text)                 # "Bangalore, not Chennai" → "Bangalore,"
+    from location_resolver import get_location_resolver
+    d = get_location_resolver().disambiguate(cleaned)
+    cands = d.get("candidates") or []
+    if not cands:
+        return None
+    states = {c.get("state_code") for c in cands}
+    if len(states) != 1:
+        return None
+    c = cands[0]
+    if c.get("state_code") == session.get("state_code") and c.get("code") == session.get("city_code"):
+        return None
+    return c.get("state_code"), c.get("code"), c.get("name") or c.get("state_name") or c.get("state_code")
+
+
+def followup(session: dict, text: str) -> Optional[dict]:
+    """Questions about the current case. Requires session['scenario']."""
+    loc = _relocate(session, text)
+    if loc:
+        from .engine import _render
+        session["prev_location"] = {"state_code": session.get("state_code"), "city_code": session.get("city_code"),
+                                    "city_name": session.get("city_name")}
+        session["state_code"], session["city_code"], session["city_name"] = loc
+        session["has_prev_location"] = True
+        out = _render(session, text, session["scenario"], intent="scenario_update",
+                      previous=session.get("scenario_sig"), lead=f"Re-checked for **{loc[2]}**.")
+        if out is not None:
+            out["replace_last"] = False
+        return out
+    if _CONSEQ.search(text):
+        return _answer_consequence(session, text)
+    if _WHY.search(text):
+        return _answer_why(session, text)
+    if _TOTAL.search(text):
+        return _answer_total(session, text)
+    return None

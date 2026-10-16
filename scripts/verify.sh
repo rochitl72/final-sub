@@ -34,6 +34,9 @@ python3 backend/tests/test_llm_provider.py
 echo "▶ Multi-turn conversation suite (rules, core checks must pass)…"
 env -u OLLAMA_URL -u LLM_PROVIDER python3 scripts/conversation_suite.py --strict 2>&1 | grep -E "FAIL|^core" | tail -12
 
+echo "▶ Golden multi-turn suite (adversarial audit probes, rules engine — all must pass)…"
+python3 scripts/golden/run_golden.py --min 43 | tail -1
+
 echo "▶ SQLite persistence selftest…"
 python3 backend/persistence.py selftest
 
