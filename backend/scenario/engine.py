@@ -17,6 +17,7 @@ from typing import Optional
 from . import extract_rules, planner
 from .compose import compose
 from .reasoner import analyse, signature
+from .verifier import verify_merge
 
 log = logging.getLogger("drivelegal.scenario")
 
@@ -65,6 +66,37 @@ def _llm_worth_it(rules: dict, text: str) -> bool:
     return words >= _LONG_STORY and (clauses >= 2 or rules["facts"].get("collision"))
 
 
+# ── Extraction gate: the LLM only sees genuine stories the rules couldn't fully explain ──
+_INJECTION = re.compile(r"\b(ignore (all |any )?(the )?(previous|prior|above|earlier) (instructions|rules|prompts?)|system prompt|"
+                        r"you are (now )?(dan|a judge|my lawyer|an? ai without)|pretend (you are|to be|you're)|jailbreak|"
+                        r"developer mode|print your|reveal your)\b", re.I)
+_OFFTOPIC_ASK = re.compile(r"\b(python|javascript|scrap(e|er|ing)|write (me )?(a |an )?(script|code|program|essay|poem|story)|"
+                           r"recipe|homework|stock tips?)\b", re.I)
+_PREMISE = re.compile(r"\b(waived?|reduced to|by (a )?notification|section \d+\w* says|(is|was) now (rs\.?|₹)|"
+                      r"helmets? (are|is) optional)\b", re.I)
+_CONDUCT = re.compile(r"\b(no|not|without|didn'?t|did not|don'?t|wasn'?t|expired|lapsed|fake|drunk|drink\w*|daaru|sharab|"
+                      r"speed\w*|signal|red light|helmet|seat ?belt|licen[cs]e|permit|insurance|puc|rc|overload\w*|phone|"
+                      r"wrong|hit|crash\w*|fled|plate|horn|park\w*|lane|overtak\w*|rac(e|ing)|stunt|tint\w*|taxi|"
+                      r"passengers?|goods|tonnes?|carrying|tod)\b", re.I)
+
+
+def _n(s: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", (s or "").lower())).strip()
+
+
+def llm_allowed(rules: dict, text: str) -> bool:
+    """True only for a real road story with something the rules left unexplained."""
+    if _INJECTION.search(text) or _OFFTOPIC_ASK.search(text) or _PREMISE.search(text):
+        return False
+    if len(text.split()) < 6:
+        return False
+    explained = [_n(e.get("text") or "") for e in rules.get("events") or []]
+    gaps = [c for c in extract_rules._clauses(text)
+            if _CONDUCT.search(c) and not any(_n(c) and (_n(c) in t or t in _n(c)) for t in explained if t)]
+    third = [a for a in rules.get("actors") or [] if a.get("relation") != "self" and not a.get("is_victim")]
+    return bool(gaps) or len(third) >= 2
+
+
 def analyse_text(text: str, *, state_code=None, city_code=None, use_llm: bool = False, llm_call=None) -> dict:
     """Full pipeline without a session (used by evals and tests)."""
     rules = extract_rules.extract(text)
@@ -73,7 +105,7 @@ def analyse_text(text: str, *, state_code=None, city_code=None, use_llm: bool = 
         from . import extract_llm
         llm = extract_llm.extract(text, call=llm_call)
         if llm:
-            scn = extract_llm.merge(llm, rules)
+            scn, _ = verify_merge(llm, rules, text)
     result = analyse(scn, state_code=state_code, city_code=city_code)
     q = planner.pick(result)
     return {"scenario": scn, "result": result, "question": q, "rules": rules}
@@ -223,7 +255,8 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         return None
     complex_ = _complex(rules_result, rules, text)
     scn = rules
-    if use_llm and (complex_ or _llm_worth_it(rules, text)) and _async_mode():
+    use_llm = use_llm and llm_allowed(rules, text)
+    if use_llm and _async_mode():
         # Slow self-hosted model: answer from rules now, let the LLM refine the
         # same answer in the background (the app polls /updates).
         _start_refinement(session, text, rules, complex_)
@@ -238,11 +271,12 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         if out is not None:
             out["refining"] = True
         return out
-    if use_llm and (complex_ or _llm_worth_it(rules, text)):
+    if use_llm:
         from . import extract_llm
         llm = extract_llm.extract(text)
         if llm:
-            scn = extract_llm.merge(llm, rules)
+            scn, rep = verify_merge(llm, rules, text)
+            log.info("verifier: %s", rep)
             try:
                 complex_ = complex_ or _complex(analyse(scn, state_code=state, city_code=city), scn, text)
             except Exception:
@@ -337,7 +371,10 @@ def _start_refinement(session: dict, text: str, rules: dict, rules_answered: boo
             from . import extract_llm
             llm = extract_llm.extract(text)
             if llm:
-                scn2 = extract_llm.merge(llm, rules)
+                scn2, rep = verify_merge(llm, rules, text)
+                log.info("verifier: %s", rep)
+                if not rep["accepted"]:
+                    return                          # nothing new survived — the rules answer stands
                 state, city, _ = _ctx(session)
                 res2 = analyse(scn2, state_code=state, city_code=city)
                 with _refine_lock:

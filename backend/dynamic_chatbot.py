@@ -1699,6 +1699,14 @@ def _llm_lead(session: dict, text: str, vcode: str) -> str:
     and any failure just returns "" (the grounded template stands alone)."""
     if not text or is_short_slot_answer(text) or len(text.split()) < 4:
         return ""
+    # v3: no decorative LLM call on the self-hosted model (2–5 s each, garbled in
+    # Hinglish), and never on injection / off-topic / false-premise text.
+    import llm_provider
+    if llm_provider.provider() == "ollama" and os.environ.get("LLM_LEAD", "").strip() not in ("1", "true", "yes"):
+        return ""
+    from scenario.engine import _INJECTION, _OFFTOPIC_ASK, _PREMISE
+    if _INJECTION.search(text) or _OFFTOPIC_ASK.search(text) or _PREMISE.search(text):
+        return ""
     try:
         from llm_chatbot import call_groq_narrate
         import nlu
