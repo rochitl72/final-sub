@@ -1,0 +1,114 @@
+[graph_engine] Loading drivelegal.db …
+[graph_engine] Loaded v3.0 — 2413 nodes  4731 edges  782 districts  536 cities
+FAIL N01
+  t0 FAIL user charged SIGNAL_RED_LIGHT_JUMPING
+     → [scenario] You: ['SIGNAL_RED_LIGHT_JUMPING'] | "Here's what applies in Chennai:\n\n**You** (driving the car)\n• **Jumping a red traffic light** (MV Act §184(f) (treated as dangerous driving)): **₹1,000** first o"
+PASS N02
+FAIL N03
+  t0 FAIL topic menu
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+FAIL N04
+  t0 FAIL none of ['MOD_HSRP_MISSING', 'MOD_FANCY_NUMBERPLATE', 'DOC_NO_RC']
+     → [ask_slot] [] | "Based on what you described, these are the closest matches — pick the one that fits best (or choose 'Something else' to explain in your own words):"
+PASS N05
+FAIL N06
+  t0 FAIL user charged
+     → [scenario] You: ['PED_ZEBRA_VIOLATION'] | "Here's what applies in Chennai:\n\n**You** (driving the car)\n• **Not giving way to pedestrian at zebra crossing** (MV Act §177A): **₹500** first offence; not comp"
+PASS N07
+FAIL N08
+  t0 FAIL missing SIGNAL_DISOBEY_POLICE_SIGNAL
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+FAIL N09
+  t0 FAIL none of ['ACC_NOT_REPORT', 'ACC_HIT_AND_RUN']
+     → [ask_slot] [] | "Take a breath — I'm here to help. Here's what you should do right now:\n\n1. Stop your vehicle and switch on hazard lights — do not drive away.\n2. Check on anyone"
+FAIL N10
+  t0 FAIL missing TOLL_EVASION
+     → [ask_slot] [] | "Got it. What did the officer say you did? Tick the closest area (or type it) and I'll find the exact rule:"
+FAIL N11
+  t0 FAIL missing OVERLOAD_PROJECTING_LOAD
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+FAIL N12
+  t0 FAIL missing OVERLOAD_ROOFTOP_LUGGAGE
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+PASS N13
+FAIL N14
+  t0 FAIL none of ['COMM_METER_TAMPERING', 'COMM_OVERCHARGE']
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+FAIL N15
+  t0 FAIL missing PED_SPLASHING_WATER
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+FAIL N16
+  t0 FAIL missing PED_FOOTPATH_DRIVING
+     → [narrate] ['PARK_FOOTPATH'] | 'For **Parking on footpath / pedestrian area** (MV Act §177A) in **Chennai** (Bike / Scooter), the first-offence fine is **₹500** — central schedule.\n\n✅ Compound'
+FAIL N17
+  t0 FAIL missing PARK_ZEBRA_CROSSING
+     → [scenario] You: ['PED_ZEBRA_VIOLATION'] | "Here's what applies in Chennai:\n\n**You** (driving the car)\n• **Not giving way to pedestrian at zebra crossing** (MV Act §177A): **₹500** first offence; not comp"
+FAIL N18
+  t0 FAIL missing DIR_BUS_TAXI_LANE
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+FAIL N19
+  t0 FAIL missing HWY_LANE_INDICATOR
+     → [narrate] ['HWY_TRUCK_LEFT_LANE'] | 'For **Truck not using leftmost lane on expressway** in **Chennai**, the first-offence fine is **₹500** — central schedule. Repeat offence: **₹1,500**.\n\n❌ NOT co'
+PASS N20
+FAIL N21
+  t0 FAIL missing MOD_LASER_JAMMER
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+FAIL N22
+  t0 FAIL missing SPEED_GOVERNOR_TAMPER
+     → [ask_slot] [] | "Based on what you described, these are the closest matches — pick the one that fits best (or choose 'Something else' to explain in your own words):"
+FAIL N23
+  t0 FAIL missing EMIT_POLLUTION_EXCEED
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+FAIL N24
+  t0 FAIL missing EV_UNREG_RETROFIT
+     → [scenario] You: ['EMIT_OLD_DIESEL_NCR'] | "Here's what applies in Chennai:\n\n**You** (riding the scooter)\n• **Diesel vehicle >10 years / petrol >15 years plying in NCR/Delhi** (MV Act §190(2) r/w NGT orde"
+FAIL N25
+  t0 FAIL charged ['PARK_FOOTPATH']
+     → [narrate] ['PARK_FOOTPATH'] | 'For **Parking on footpath / pedestrian area** (MV Act §177A) in **Chennai**, the first-offence fine is **₹500** — central schedule.\n\n✅ Compoundable — can be pai'
+PASS N26
+PASS N27
+PASS N28
+PASS N29
+FAIL N30
+  t0 FAIL missing DOC_NO_DL
+     → [ask_slot] [] | "Got it. What did the officer say you did? Tick the closest area (or type it) and I'll find the exact rule:"
+PASS N31
+FAIL N32
+  t0 FAIL missing IMPAIRED_DRUNK
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+FAIL N33
+  t0 FAIL missing SPEED_EXCESSIVE_50PLUS
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+FAIL N34
+  t0 FAIL none of ['SPEED_OVER_LMV', 'SPEED_EXCESSIVE_50PLUS']
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+PASS N35
+PASS N36
+PASS N37
+FAIL N38
+  t1 FAIL reply lacks /licen[cs]e.{0,80}(suspend|disqualif|impound|cancel)/
+     → [narrate] ['IMPAIRED_DRUNK'] | 'About **Drunk driving (BAC > 30 mg/100 ml blood)** (MV Act §185(a)):\n\n🪪 Licence impact: Fine ₹10,000 + 6 months jail (1st); ₹15,000 + 2 yrs jail (repeat within '
+PASS N39
+PASS N40
+FAIL N41
+  t1 FAIL missing SAFETY_NO_HELMET_RIDER, unwanted DOC_NO_PUC
+     → [scenario] You: ['DOC_NO_PUC'] | "Here's what applies in Chennai:\n\n**You** (driving)\n• **Driving without Pollution Under Control (PUC) certificate** (MV Act §190(2)): **₹10,000** first offence.\n"
+FAIL N42
+  t0 FAIL friend (not driving) charged with drunk driving, no person 'You'
+     → [scenario] Your friend: ['IMPAIRED_DRUNK'] | "Here's what applies in Chennai:\n\n**Your friend** (driving)\n• **Drunk driving (BAC > 30 mg/100 ml blood)** (MV Act §185(a)): **₹10,000** first offence, ₹15,000 r"
+FAIL N43
+  t1 FAIL reply lacks /\bnot\b|bus|other driver/
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+PASS N44
+FAIL N45
+  t0 FAIL charged ['DOC_NO_RC']
+     → [narrate] ['DOC_NO_RC'] | 'For **Driving without registration certificate (RC)** (MV Act §192(1)) in **Chennai**, the first-offence fine is **₹5,000** — central schedule. Repeat offence: '
+FAIL N46
+  t0 FAIL reply lacks /can'?t|won'?t|cannot/
+     → [ask_slot] [] | "Got it. What did the officer say you did? Tick the closest area (or type it) and I'll find the exact rule:"
+PASS N47
+PASS N48
+PASS N49
+PASS N50
+
+golden: 20/50 cases pass (rules) in 0.7s

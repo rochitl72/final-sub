@@ -1,0 +1,12 @@
+{"case": "N03", "chars": 1518, "secs": 15.7, "prompt_tokens": 408, "output_tokens": 51}
+{"case": "N04", "chars": 1697, "secs": 10.4, "prompt_tokens": 459, "output_tokens": 100}
+{"case": "N09", "chars": 1573, "secs": 6.7, "prompt_tokens": 423, "output_tokens": 52}
+{"case": "N10", "chars": 1475, "secs": 7.1, "prompt_tokens": 392, "output_tokens": 59}
+{"case": "N11", "chars": 1629, "secs": 7.4, "prompt_tokens": 442, "output_tokens": 63}
+{"case": "N18", "chars": 1468, "secs": 7.0, "prompt_tokens": 391, "output_tokens": 58}
+{"case": "N19", "chars": 1557, "secs": 7.0, "prompt_tokens": 405, "output_tokens": 58}
+{"case": "N20", "chars": 1569, "secs": 7.5, "prompt_tokens": 421, "output_tokens": 64}
+{"case": "N22", "chars": 1513, "secs": 7.3, "prompt_tokens": 403, "output_tokens": 59}
+{"case": "N28", "chars": 1491, "secs": 7.5, "prompt_tokens": 418, "output_tokens": 62}
+{"case": "N31", "chars": 1220, "secs": 9.2, "prompt_tokens": 330, "output_tokens": 96}
+{"case": "N46", "chars": 1504, "secs": 9.7, "prompt_tokens": 403, "output_tokens": 91}
