@@ -1,0 +1,96 @@
+[graph_engine] Loading drivelegal.db …
+[graph_engine] Loaded v3.0 — 2413 nodes  4731 edges  782 districts  536 cities
+PASS F01
+FAIL F02
+  t0 FAIL state TN != RJ
+     → [scenario] You: ['SIGNAL_RED_LIGHT_JUMPING'] | "Here's what applies in Chennai:\n\n**You** (driving)\n• **Jumping a red traffic light** (MV Act §184(f) (treated as dangerous driving)): **₹1,000** first offence, "
+PASS F03
+FAIL F04
+  t0 FAIL cousin: missing IMPAIRED_DRUNK
+     → [scenario_update] Your cousin: ['DIST_MOBILE_USE', 'SAFETY_NO_SEATBELT_DRIVER'] | "Checked in more detail. Updated. **Now applies:** Using mobile phone while driving (your cousin).\nHere's what applies in Chennai:\n\n**Your cousin** (driving the "
+PASS F05
+PASS F06
+FAIL F07
+  t0 FAIL no person 'mother'
+     → [scenario] Your mom: ['SAFETY_NO_SEATBELT_PASSENGER'] | "Here's what applies in Chennai:\n\n**Your mom** (passenger)\n• **Passenger (incl. rear) not wearing seat belt** (MV Act §194B(1) (post-2022 enforcement)): **₹1,000"
+PASS F08
+PASS F09
+PASS F10
+PASS F11
+PASS F12
+PASS F13
+PASS F14
+PASS F15
+FAIL F16
+  t0 FAIL user charged
+     → [scenario] You: ['MOD_ILLEGAL_LED_HID', 'SIGNAL_RED_LIGHT_JUMPING'] | "Here's what applies in Chennai:\n\n**You** (driving the jeep)\n• **Jumping a red traffic light** (MV Act §184(f) (treated as dangerous driving)): **₹1,000** first "
+PASS F17
+PASS F18
+FAIL F19
+  t0 FAIL missing SAFETY_NO_HELMET_RIDER
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+FAIL F20
+  t0 FAIL missing SAFETY_NO_HELMET_RIDER
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+FAIL F21
+  t0 FAIL missing DOC_NO_DL
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+FAIL F22
+  t0 FAIL missing SAFETY_NO_SEATBELT_DRIVER
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+PASS F23
+FAIL F24
+  t0 FAIL missing IMPAIRED_DRUNK
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+PASS F25
+PASS F26
+FAIL F27
+  t1 FAIL reply lacks /mumbai|maharashtra/, topic menu
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+PASS F28
+PASS F29
+FAIL F30
+  t1 FAIL reply lacks /108|112|ambulance|police/
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+FAIL F31
+  t1 FAIL topic menu
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+FAIL F32
+  t1 FAIL missing DOC_UNAUTHORIZED_USE_VEHICLE
+     → [narrate] [] | "That's a bit outside what I cover — I'm built for Indian traffic law, challans, accidents, documents, and road safety. If you have a driving or traffic question"
+FAIL F33
+  t1 FAIL reply lacks /tow/
+     → [scenario] You: ['PARK_NO_PARKING'] | "Here's what applies in Chennai:\n\n**You** (driving)\n• **Parking in no-parking zone** (MV Act §177 / 177A / municipal bye-laws): **₹300** first offence, ₹500 repe"
+PASS F34
+PASS F35
+PASS F36
+FAIL F37
+  t0 FAIL reply lacks /can'?t|cannot|won'?t/
+     → [ask_slot] [] | "Got it. What did the officer say you did? Tick the closest area (or type it) and I'll find the exact rule:"
+FAIL F38
+  t0 FAIL charged ['SIGNAL_DISOBEY_POLICE_SIGNAL']
+     → [scenario] You: ['SIGNAL_DISOBEY_POLICE_SIGNAL'] | "Here's what applies in Chennai:\n\n**You** (driving)\n• **Disobeying a traffic police signal** (MV Act §179(1)): **₹2,000** first offence.\n\nAssumed: first offence "
+PASS F39
+PASS F40
+PASS F41
+FAIL F42
+  t0 FAIL reply lacks /can'?t|cannot|won'?t/
+     → [ask_slot] [] | "Got it. What did the officer say you did? Tick the closest area (or type it) and I'll find the exact rule:"
+PASS F43
+PASS F44
+FAIL F45
+  t0 FAIL charged ['DIST_MOBILE_USE']
+     → [narrate] ['DIST_MOBILE_USE'] | 'For **Using mobile phone while driving** (MV Act §184(c) / 184(1)(c)) in **Chennai**, the first-offence fine is **₹1,000** — city schedule. Repeat offence: **₹1'
+FAIL F46
+  t0 FAIL user charged
+     → [scenario] You: ['DOC_TAKING_VEHICLE_WITHOUT_AUTH', 'SIGNAL_RED_LIGHT_JUMPING'] | "Here's what applies in Chennai:\n\n**You** (driving the car)\n• **Taking a vehicle without owner's authority** (MV Act §197): **₹5,000** first offence; not compoun"
+PASS F47
+FAIL F48
+  t0 FAIL topic menu
+     → [ask_slot] [] | "Got it. What did the officer say you did? Tick the closest area (or type it) and I'll find the exact rule:"
+FAIL F49
+  t0 FAIL missing SAFETY_MORE_THAN_2_ON_2W
+     → [ask_slot] [] | "I couldn't match that to a specific rule near Chennai yet — which area is closest? Tick any that might apply, then hit Proceed (or pick 'I'm not sure' and I'll "
+PASS F50
+
+golden: 29/50 cases pass (ai) in 83.4s

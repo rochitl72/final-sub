@@ -1,0 +1,8 @@
+{"case": "F04", "chars": 1558, "secs": 20.6, "prompt_tokens": 416, "output_tokens": 76}
+{"case": "F05", "chars": 1314, "secs": 10.2, "prompt_tokens": 354, "output_tokens": 116}
+{"case": "F15", "chars": 1591, "secs": 8.8, "prompt_tokens": 419, "output_tokens": 83}
+{"case": "F25", "chars": 1445, "secs": 7.7, "prompt_tokens": 406, "output_tokens": 69}
+{"case": "F26", "chars": 1446, "secs": 6.3, "prompt_tokens": 390, "output_tokens": 52}
+{"case": "F35", "chars": 1261, "secs": 5.6, "prompt_tokens": 332, "output_tokens": 55}
+{"case": "F41", "chars": 1512, "secs": 6.9, "prompt_tokens": 406, "output_tokens": 58}
+{"case": "F45", "chars": 1534, "secs": 6.6, "prompt_tokens": 419, "output_tokens": 53}
