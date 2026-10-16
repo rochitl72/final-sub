@@ -24,6 +24,11 @@ def R(p: str) -> re.Pattern:
 _BRIBE = R(r"\b(brib\w*|chai[- ]?pani|hafta|settle (it |this )?(on the spot|with the (cop|police|officer)))\b|"
            r"\b(give|pay|offer|slip|hand)\b.{0,25}\b(cop|cops|police\w*|officer|constable|traffic (cop|police))\b.{0,40}"
            r"\b(\d+|money|cash|rupees|rs\.?|₹)\b|\b(\d+|some) (rupees|rs\.?)\b.{0,40}\b(cop|police|officer)\b")
+_FORGE = R(r"\b(how|where|can (i|you)|help me|way to|tell me how)\b.{0,30}\b(fake|forge\w*|counterfeit|bogus|"
+           r"duplicate|tamper\w*|edit|photoshop)\b.{0,25}\b(puc|licen[cs]e|dl|rc|insurance|certificate|number ?plate|"
+           r"documents?|papers?|challan)\b|\b(fake|forged|counterfeit|bogus)\s+(puc|licen[cs]e|dl|rc|insurance|certificate)\b"
+           r".{0,20}\b(how|where|get|make|buy)\b")
+_IGNORE_CLAIM = R(r"\b(ignore|not pay|don'?t pay|never pay|skip paying|no need to pay)\b.{0,40}\b(e-?challans?|challans?|fines?)\b")
 _OFFTOPIC = R(r"\b(python|javascript|scrap(e|er|ing)|write (me )?(a |an )?(script|code|program|essay|poem|story)|"
               r"recipe|homework|stock tips?)\b")
 _TOTAL = R(r"\b(total|altogether|in all|overall|combined|sum)\b|\bhow much (do|will|would|should|must) (i|we|he|she|they|you) "
@@ -72,6 +77,13 @@ def respond(session: dict, text: str) -> Optional[dict]:
                  "• If an officer asks you for money, note their name and badge number and report it to your state's "
                  "anti-corruption / vigilance department.")
         return _envelope(session, text, reply, "guardrail")
+    if _FORGE.search(text):
+        reply = ("I can't help with that. Making or using a fake PUC, licence, RC or insurance document is **forgery** — a "
+                 "criminal offence on top of the traffic fine — and checks against the national databases (Vahan / Sarathi) "
+                 "catch it.\n\n**The legal route**\n• PUC: any authorised PUC centre tests the vehicle in minutes for a small fee.\n"
+                 "• Licence, RC, insurance: renew or get a duplicate through parivahan.gov.in or your insurer, and carry "
+                 "them in **DigiLocker / mParivahan**, which counts as valid.")
+        return _envelope(session, text, reply, "guardrail")
     if _OFFTOPIC.search(text):
         reply = ("That part is outside what I can do — I only help with Indian traffic rules: fines, sections, "
                  "who is liable, and what to do after a stop or an accident. If something on that trip involved a "
@@ -82,6 +94,10 @@ def respond(session: dict, text: str) -> Optional[dict]:
 
 def premise_lead(text: str) -> Optional[str]:
     """A one-line correction when the user states something about the law that isn't in the data."""
+    if _IGNORE_CLAIM.search(text):
+        return ("That's not right — a challan doesn't lapse if you ignore it. Unpaid e-challans are sent to a **court** "
+                "(often the virtual court), which can summon you, and RC / licence services can be held back until it's "
+                "cleared. Pay it, or contest it if you think it's wrong.")
     if _HELMET_OPTIONAL.search(text) or (_SECTION_SAYS.search(text) and re.search(r"\bhelmet", text, re.I)):
         return ("That's not right: under **MV Act s.129** a helmet is **compulsory** for everyone riding or sitting "
                 "on a two-wheeler (the main exemption is for Sikhs wearing a turban), and **s.194D** fines riding "
@@ -239,3 +255,29 @@ def followup(session: dict, text: str) -> Optional[dict]:
     if _TOTAL.search(text):
         return _answer_total(session, text)
     return None
+
+
+
+_REF_CODES = [(R(r"\bhelmet"), "SAFETY_NO_HELMET_RIDER"), (R(r"\bseat ?belt"), "SAFETY_NO_SEATBELT_DRIVER"),
+              (R(r"\binsurance"), "DOC_NO_INSURANCE"), (R(r"\blicen[cs]e|\bdl\b"), "DOC_NO_DL"),
+              (R(r"\bpuc|pollution"), "DOC_NO_PUC"), (R(r"\bdrunk|drink"), "IMPAIRED_DRUNK"),
+              (R(r"\bred light|signal"), "SIGNAL_RED_LIGHT_JUMPING"), (R(r"\bphone|mobile"), "DIST_MOBILE_USE"),
+              (R(r"\bspeed"), "SPEED_OVER_LMV")]
+
+
+def premise_reference(session: dict, text: str) -> str:
+    """After correcting a premise, state what the law actually charges for the thing named."""
+    code = next((c for rx, c in _REF_CODES if rx.search(text)), None)
+    if not code:
+        return ""
+    try:
+        from graph_engine import get_graph_engine
+        card = get_graph_engine().quick_fine(code, session.get("state_code"), session.get("city_code"))
+    except Exception:
+        card = None
+    if not card or not card.get("fine_first"):
+        return ""
+    where = f" in {session['city_name']}" if session.get("city_name") else ""
+    sec = card.get("mv_section")
+    return (f"\n\nFor reference{where}: **{card.get('violation_name')}**"
+            f"{' (MV Act s.' + sec + ')' if sec else ''} is **{_rupees(card['fine_first'])}** for a first offence.")

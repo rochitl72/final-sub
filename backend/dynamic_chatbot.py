@@ -1323,6 +1323,18 @@ def _build_narrate_system_prompt(
     )
 
 
+def _narrate_off(session: dict, llm_fn=None) -> bool:
+    """v3: the ~1,800-token legacy narrate prompt is not used on the self-hosted model —
+    unmatched stories get the deterministic options + one question instead (as in rules
+    mode). Set LEGACY_NARRATE_LLM=1 to bring it back. Injected test LLMs still run."""
+    if session.get("_force_rules"):
+        return True
+    if llm_fn is not None and llm_fn is not _call_narrate_llm:
+        return False
+    import llm_provider
+    return llm_provider.provider() == "ollama" and os.environ.get("LEGACY_NARRATE_LLM", "").strip() not in ("1", "true", "yes")
+
+
 def _call_narrate_llm(
     system_prompt: str,
     history: List[dict],
@@ -2115,7 +2127,7 @@ def extract_and_reply(
 
     # Traffic-related but unmatched: the cloud LLM can reason about it; the
     # rules engine offers the topic router (with a context-aware question).
-    use_llm = not session.get("_force_rules")
+    use_llm = not _narrate_off(session, llm_fn)
     if (
         not deterministic_match
         and not candidates
@@ -2229,7 +2241,7 @@ def extract_and_reply(
     system_prompt = _build_narrate_system_prompt(
         session, known_violation=known_violation
     )
-    if session.get("_force_rules"):
+    if _narrate_off(session, llm_fn):
         from offline_engine import narrate_protocol
         raw_reply = narrate_protocol(session, text, deterministic_match)
     else:
@@ -2248,7 +2260,7 @@ def extract_and_reply(
             "Even one extra line helps me find the right rule."
         )
 
-    llm_used = not session.get("_force_rules")
+    llm_used = not _narrate_off(session, llm_fn)
     _apply_extracted_slots(session, parsed["slots"],
                            evidence=combined_text if llm_used else None)
 

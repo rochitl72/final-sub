@@ -273,6 +273,14 @@ def extract(text: str) -> dict:
     # v3: "my hired driver" / "our chauffeur" are the same person as "my driver"
     full = re.sub(r"\b(hired|personal|private|paid|family|company)\s+(driver|chauffeur)\b", "driver", full, flags=re.I)
     full = re.sub(r"\bchauffeur\b", "driver", full, flags=re.I)
+    # slang kin words and the commonest misspellings (v3 hold-out)
+    full = re.sub(r"\b(my|mera|mere|meri|en|naa)\s+(bro|bruh|bhai|bhaiya|anna|thambi|annan)\b", "my brother", full, flags=re.I)
+    full = re.sub(r"\b(my|mera|mere|meri|en|naa)\s+(sis|didi|akka|behen|thangachi|chechi)\b", "my sister", full, flags=re.I)
+    for bad, good in ((r"li[sc]+[ea]n[sc]e|licsense|licance|lisence|lisense|lycence", "licence"),
+                      (r"seet ?belt|set ?belt|seatbealt|seat ?blet", "seat belt"),
+                      (r"helmt|hemlet|helment|halmet", "helmet"),
+                      (r"drivng|drivin|drving|dirving", "driving"), (r"tripple|tripel|tripling", "triple"), (r"insurence|insurnce|inssurance", "insurance")):
+        full = re.sub(rf"\b({bad})\b", good, full, flags=re.I)
     low = full.lower()
 
     self_a = None

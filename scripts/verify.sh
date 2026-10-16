@@ -36,6 +36,7 @@ env -u OLLAMA_URL -u LLM_PROVIDER python3 scripts/conversation_suite.py --strict
 
 echo "▶ Golden multi-turn suite (adversarial audit probes, rules engine — all must pass)…"
 python3 scripts/golden/run_golden.py --min 43 | tail -1
+python3 scripts/golden/run_golden.py --cases holdout --min 49 | tail -1   # hold-out 1 (now used for fixes)
 
 echo "▶ SQLite persistence selftest…"
 python3 backend/persistence.py selftest

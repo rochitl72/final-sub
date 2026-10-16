@@ -32,6 +32,19 @@ _SIGNAL_HINGLISH = R(r"\b(signal|light|lal batti)\b.{0,12}\b(tod\w*|todd\w*|jump
 _ONE_OTHER = R(r"\bone\b(?P<a>.*?)\b(?:and|while|but|,)\s+the other\b(?P<b>.*)")
 _POSS_OWNER = R(r"\b(his|her|their|my)\s+(uncle|aunt|neighbou?r|friend|cousin|grandfather|grandpa|grandmother|"
                 r"brother|sister|father|dad|mother|mom|boss|colleague)'?s\s+(bike|car|scooter|scooty|vehicle|motorcycle|truck|auto)\b")
+_TRIPLE = R(r"\btriple (riding|ride|seat\w*)\b|\b(three|3) (of us|people|persons) on (a|one|the|my|his|her) (bike|scooter|scooty|activa|two[- ]wheeler)\b")
+_NO_BADGE = R(r"\b(no|without|didn'?t have|did not have)\b.{0,20}\bbadge\b")
+_ROAD_RAGE = R(r"\b(road rage|got into a fight|fought|punched|slapped|assault\w*|threaten\w*|abus\w* (him|her|the driver)|"
+                r"smashed (his|her|their|the other) (mirror|window|windscreen|car)|attacked)\b")
+_HAZARD = R(r"\b(gas cylinders?|lpg cylinders?|chemicals?|acid|explosives?|fireworks|fuel drums?|petrol cans?|diesel drums?|"
+            r"inflammable|flammable|hazardous (goods|material|cargo))\b")
+_SILENT_ZONE = R(r"\b(hospital|school|court|silence zone|silent zone|no[- ]horn zone)\b")
+_HORN = R(r"\b(horn|honk\w*)\b")
+_SOLD = R(r"\bsold (my|our|the) (car|bike|scooter|scooty|vehicle|auto|truck)\b")
+_BUYER = R(r"\b(the )?(new owner|buyer|person (i|we) sold it to|guy who bought it|man who bought it)\b")
+NOTE_SOLD = ("If the RC was never transferred, you may still be the **registered owner on paper** — complete the transfer "
+             "(MV Act s.50, Forms 29/30 at the RTO) so notices and challans stop reaching you. The offence itself is the "
+             "driver's, not yours.")
 _DRUNK = R(r"\b(drunk|drink(ing)? and driv\w*|after (a few )?drinks|daaru|daru|sharab\w*|pi ?ke|pee ?ke|peeke|"
            r"nashe? m[ei]n|under the influence|boozed|tipsy)\b")
 _DRONE = R(r"\bdrones?\b")
@@ -68,7 +81,8 @@ _DOC_LIST = [
     ("DOC_NO_INSURANCE", R(r"\binsurance\b")),
     ("RC", R(r"\b(rc|registration( certificate)?)\b")),
 ]
-_DOC_ABSENT = R(r"\b(expired|lapsed|no|without|didn'?t have|did not have|not valid|invalid|out of date|overdue)\b")
+_DOC_ABSENT = R(r"\b(expired|lapsed|no|without|didn'?t have|did not have|not valid|invalid|out of date|overdue|"
+                r"nahi|nahin|nai|nahi tha|nahi thi|illa|illai|ledu|nahi hota|nai tha)\b")
 _DOC_EXPIRED = R(r"\b(expired|lapsed|out of date|overdue)\b")
 
 NOTE_FORGOT = ("**Forgot your papers?** Showing them on **DigiLocker or mParivahan** counts as producing them "
@@ -222,6 +236,30 @@ def apply(scn: dict) -> dict:
         notes.append(NOTE_LOW_POWER_EV)
         for e in scn["events"]:
             e["may"] = True
+    m = _TRIPLE.search(text)
+    if m and "SAFETY_MORE_THAN_2_ON_2W" not in _all_codes(scn):
+        _add(scn, subj, "SAFETY_MORE_THAN_2_ON_2W", _clause_of(text, m))
+    m = _NO_BADGE.search(text)
+    if m:
+        drv = next((a for a in scn["actors"] if "driver" in (a.get("roles") or []) and a.get("relation") != "self"), subj)
+        _add(scn, drv, "COMM_NO_BADGE", _clause_of(text, m))
+    if not re.search(r"\b(speed\w*|fast|kmph|km/?h|kph|mph|\d{2,3}\s*in\s*(a|an)?\s*\d{2,3})\b", text, re.I):
+        _drop(scn, {"SPEED_IN_RESIDENTIAL_SCHOOL_ZONE"})
+    m = _ROAD_RAGE.search(text)
+    if m:
+        _add(scn, subj, "DANGER_ROAD_RAGE", _clause_of(text, m))
+    m = _HAZARD.search(text)
+    if m and re.search(r"\b(carry\w*|transport\w*|load\w*|truck|lorry|tempo|van|vehicle|tanker)\b", text, re.I):
+        _add(scn, subj, "DANGER_CARRYING_HAZARDOUS", _clause_of(text, m))
+    if _HORN.search(text) and _SILENT_ZONE.search(text):
+        _drop(scn, {"NOISE_CONTINUOUS_HORN"})
+        _add(scn, subj, "NOISE_HORN_SILENT_ZONE", _clause_of(text, _HORN.search(text)))
+    pct = facts.get("speed_over_pct")
+    if isinstance(pct, (int, float)) and 0 < pct <= 50 and not any(c.startswith("SPEED_OVER") for c in _all_codes(scn)):
+        vseg = next((v.get("segment") for v in scn.get("vehicles") or [] if v["id"] == subj.get("vehicle")), None)
+        heavy = vseg in ("heavy_vehicle", "four_wheeler_plus") or re.search(r"\b(truck|lorry|bus|tanker|trailer)\b", text, re.I)
+        _add(scn, subj, "SPEED_OVER_MMV_HMV" if heavy else "SPEED_OVER_LMV", f"{pct}% over the limit")
+    _sold_vehicle(scn, text, notes)
     m = _SIGNAL_HINGLISH.search(text)
     if m and not ({"SIGNAL_RED_LIGHT_JUMPING"} & _all_codes(scn)):
         _add(scn, subj, "SIGNAL_RED_LIGHT_JUMPING", _clause_of(text, m))
@@ -372,3 +410,29 @@ def _possessive_owner(scn: dict, text: str) -> None:
         owner["vehicle"] = None
     if re.search(r"\b(with (the |his |her )?\w*'?s? permission|let (him|her)|lent|gave (him|her))\b", text, re.I):
         scn.setdefault("facts", {})["owner_permitted"] = True
+
+
+
+def _sold_vehicle(scn: dict, text: str, notes: list) -> None:
+    """'I sold my car … the new owner got caught': the buyer is the driver, not the user."""
+    if not (_SOLD.search(text) and _BUYER.search(text)):
+        return
+    actors = scn.setdefault("actors", [])
+    buyer = next((a for a in actors if "new owner" in (a.get("label") or "").lower()), None)
+    if buyer is None:
+        buyer = {"id": f"A{len(actors) + 1}", "label": "The new owner", "relation": "other", "roles": ["driver", "owner"],
+                 "age": None, "licence": None, "is_victim": False, "vehicle": None, "count": 1, "ref": _BUYER.search(text).group(0)}
+        actors.append(buyer)
+    me = next((a for a in actors if a.get("relation") == "self"), None)
+    for e in scn.get("events") or []:
+        if me and e["actor"] == me["id"]:
+            e["actor"] = buyer["id"]
+    if me:
+        me["roles"] = [r for r in me.get("roles") or [] if r not in ("driver", "rider", "owner")]
+        if me.get("vehicle"):
+            buyer["vehicle"] = me["vehicle"]
+            me["vehicle"] = None
+    for v in scn.get("vehicles") or []:
+        if me and v.get("owner") == me["id"]:
+            v["owner"] = buyer["id"]
+    notes.append(NOTE_SOLD)

@@ -262,6 +262,28 @@ def _add_facts(scn: dict, text: str) -> bool:
     them to the person the pronoun points at. Returns False if nothing was added."""
     delta = extract_rules.extract(text)
     new_events = [e for e in delta.get("events") or [] if e.get("offences")]
+    if not new_events and re.search(r"\b(either|neither|too|as well|same|also)\b", text, re.I) and scn.get("events"):
+        # "and my friend in the back seat didn't either": the same offence, for the person named
+        last = scn["events"][-1]
+        codes = list(last.get("offences") or [])
+        back = re.search(r"\b(back|rear|behind|pillion|passenger)\b", text, re.I)
+        codes = [("SAFETY_NO_SEATBELT_PASSENGER" if back and c == "SAFETY_NO_SEATBELT_DRIVER" else
+                  "SAFETY_NO_HELMET_PILLION" if back and c == "SAFETY_NO_HELMET_RIDER" else c) for c in codes]
+        km = re.search(r"\bmy\s+(friend|brother|sister|wife|husband|son|daughter|cousin|colleague|father|mother)\b", text, re.I)
+        if km and codes:
+            rel = km.group(1).lower()
+            actors = scn.setdefault("actors", [])
+            who = next((a for a in actors if a.get("relation") == rel), None)
+            if who is None:
+                host = next((a for a in actors if a.get("id") == last.get("actor")), {})
+                who = {"id": f"A{len(actors) + 1}", "label": f"Your {rel}", "relation": rel,
+                       "roles": ["passenger" if back and "SEATBELT" in codes[0] else "pillion" if back else []][0:1] if back else [],
+                       "age": None, "licence": None, "is_victim": False, "vehicle": host.get("vehicle"), "count": 1, "ref": km.group(0)}
+                actors.append(who)
+            scn["events"].append({"id": f"F{len(scn['events']) + 1}", "actor": who["id"], "vehicle": who.get("vehicle"),
+                                  "offences": codes, "text": text})
+            scn["text"] = f"{scn.get('text') or ''} {text}".strip()
+            return True
     if not new_events:
         return False
     actors = scn.setdefault("actors", [])
@@ -364,7 +386,7 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         _start_refinement(session, text, rules, complex_)
         if not _story_result(rules_result, rules):
             if premise:
-                return guards._envelope(session, text, premise, "premise")
+                return guards._envelope(session, text, premise + guards.premise_reference(session, text), "premise")
             return None                      # nothing to analyse: the regular pipeline answers
         session["scenario_asked"] = []
         try:
@@ -388,7 +410,7 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
                 scn = rules
     if not (complex_ and not _is_general_question(text) or _story_result(rules_result, scn)):
         if premise:
-            return guards._envelope(session, text, premise, "premise")
+            return guards._envelope(session, text, premise + guards.premise_reference(session, text), "premise")
         return None
     session["scenario_asked"] = []
     try:

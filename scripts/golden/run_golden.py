@@ -113,7 +113,8 @@ def check(env, exp, n_calls):
     for key, w in (exp.get("who") or {}).items():
         p = person(env, key)
         if not p:
-            bad.append(f"no person '{key}'")
+            if set(w) - {"not"}:                 # a "must not have" check is met when the person isn't charged at all
+                bad.append(f"no person '{key}'")
             continue
         pc = {o.get("code") for o in p.get("offences") or []}
         for c in w.get("has", []):
