@@ -129,6 +129,10 @@ def _render(session: dict, text: str, scn: dict, *, lead: str = "", intent: str 
         if c["violation_code"] not in seen:
             seen.add(c["violation_code"])
             uniq.append(c)
+    if previous:
+        # an update: the offence that was just added is the one being asked about
+        before = {c for _, c, _, _ in previous}
+        uniq = [c for c in uniq if c["violation_code"] not in before] + [c for c in uniq if c["violation_code"] in before]
     session["scenario"] = result["scenario"]
     session["scenario_sig"] = signature(result)
     session["scenario_q"] = q
@@ -138,6 +142,11 @@ def _render(session: dict, text: str, scn: dict, *, lead: str = "", intent: str 
                 for v in [ (result.get("vehicles") or {}).get(p["actor"].get("vehicle") or "") or {} ] if v.get("segment")), None)
     if seg:
         session["vehicle_segment"] = seg
+        try:
+            from .kb import get_kb
+            session["vehicle_fine_class"] = get_kb().fine_class(seg)
+        except Exception:
+            pass
     if uniq:
         session["violation_code"] = uniq[0]["violation_code"]
         session["last_fine_card"] = uniq[0]
@@ -245,6 +254,58 @@ def _story_result(result: dict, scn: dict) -> bool:
     return has_findings or bool((scn.get("facts") or {}).get("notes"))
 
 
+# ── add_fact: "and he also didn't have insurance" / "also forgot seatbelt" ──
+_ADD_FACT_RE = re.compile(r"^\s*(and|also|plus|oh and|moreover|besides)\b|\balso\b|\b(as well|too)\s*[.!?]?\s*$", re.I)
+_PRONOUN_OTHER = re.compile(r"\b(he|she|him|her|his|they|them)\b", re.I)
+_PRONOUN_SELF = re.compile(r"\b(i|i'm|im|i was|me|my|myself)\b", re.I)
+
+
+def _add_facts(scn: dict, text: str) -> bool:
+    """Fold the offences in a follow-up message into the existing case, attributing
+    them to the person the pronoun points at. Returns False if nothing was added."""
+    delta = extract_rules.extract(text)
+    new_events = [e for e in delta.get("events") or [] if e.get("offences")]
+    if not new_events:
+        return False
+    actors = scn.setdefault("actors", [])
+    others = [a for a in actors if a.get("relation") != "self" and not a.get("is_victim")]
+    me = next((a for a in actors if a.get("relation") == "self"), None)
+    target = None
+    m = re.search(r"\bmy (\w+)\b", text, re.I)
+    if m:
+        target = next((a for a in others if a.get("relation") == m.group(1).lower()), None)
+    if target is None and _PRONOUN_OTHER.search(text) and others:
+        drivers = [a for a in others if set(a.get("roles") or []) & {"driver", "rider"}]
+        target = (drivers or others)[-1]
+    if target is None and (_PRONOUN_SELF.search(text) or not others):
+        target = me
+    if target is None:
+        drivers = [a for a in actors if set(a.get("roles") or []) & {"driver", "rider"} and not a.get("is_victim")]
+        target = drivers[0] if len(drivers) == 1 else me
+    if target is None:
+        return False
+    have = {(e["actor"], c) for e in scn.get("events") or [] for c in e.get("offences") or []}
+    added = False
+    for e in new_events:
+        codes = [c for c in e["offences"] if (target["id"], c) not in have]
+        if codes:
+            scn.setdefault("events", []).append({"id": f"F{len(scn['events']) + 1}", "actor": target["id"],
+                                                 "vehicle": target.get("vehicle"), "offences": codes,
+                                                 "text": e.get("text") or text, "may": e.get("may", False)})
+            added = True
+    notes = (delta.get("facts") or {}).get("notes") or []
+    if notes:
+        f = scn.setdefault("facts", {})
+        f["notes"] = list(dict.fromkeys((f.get("notes") or []) + notes))
+        added = True
+    if (delta.get("facts") or {}).get("repeat"):
+        scn.setdefault("facts", {})["repeat"] = True
+        added = True
+    if added:
+        scn["text"] = f"{scn.get('text') or ''} {text}".strip()
+    return added
+
+
 def maybe_handle(session: dict, text: str) -> Optional[dict]:
     text = (text or "").strip()
     if not text:
@@ -268,6 +329,15 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         scn = copy.deepcopy(session["scenario"])
         if _apply_edit(scn, text):
             return _render(session, text, scn, intent="scenario_update", previous=session.get("scenario_sig"))
+
+    # 2b. More facts about the same case ("and he also didn't have insurance").
+    if _ADD_FACT_RE.search(text):
+        if session.get("scenario"):
+            scn = copy.deepcopy(session["scenario"])
+            if _add_facts(scn, text):
+                return _render(session, text, scn, intent="scenario_update", previous=session.get("scenario_sig"))
+        elif any(m.get("role") == "user" for m in session.get("messages") or []):
+            return None              # an older single-offence answer: the regular pipeline accumulates it
 
     # 3. A new story.
     rules = extract_rules.extract(text)

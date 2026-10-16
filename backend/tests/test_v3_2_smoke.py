@@ -160,8 +160,9 @@ class DynamicNarrateFlow(unittest.TestCase):
             narrate = _post(self.client, sid, "/turn",
                             {"message": "no helmet on my bike"})
 
-        self.assertEqual(narrate["intent"], "narrate",
-                         f"expected narrate intent, got {narrate!r}")
+        # v3: every story goes through the case-file engine ("scenario"); "narrate" was the old path.
+        self.assertIn(narrate["intent"], ("narrate", "scenario"),
+                      f"expected a story answer, got {narrate!r}")
         # Protocol lines were stripped from the user-facing reply.
         self.assertNotIn("<<SLOTS", narrate["reply"])
         self.assertNotIn("<<CHIPS", narrate["reply"])
@@ -349,8 +350,9 @@ class ViolationResolutionUnit(unittest.TestCase):
         # The wrong LLM code is overridden; the answer is the grounded helmet
         # rule (the old "I've matched this to…" reply prefix was removed).
         self.assertIn("helmet", out["reply"].lower())
-        self.assertEqual((out.get("explanation") or {}).get("violation_matched"),
-                         "SAFETY_NO_HELMET_RIDER")
+        matched = (out.get("explanation") or {}).get("violation_matched") or \
+            next((o["code"] for p in (out.get("scenario") or {}).get("people") or [] for o in p["offences"]), None)
+        self.assertEqual(matched, "SAFETY_NO_HELMET_RIDER")
 
     def test_canned_ambiguous_vehicle_no_llm(self):
         from unittest.mock import patch
