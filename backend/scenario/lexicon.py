@@ -28,6 +28,10 @@ def R(p: str) -> re.Pattern:
 
 
 _DRIVING = R(r"\b(driv\w*|drove|rid(e|ing)|rode|chala\w*|gaadi|gadi|bike|car|scooter|scooty|vehicle|signal|tod)\b")
+_SIGNAL_HINGLISH = R(r"\b(signal|light|lal batti)\b.{0,12}\b(tod\w*|todd\w*|jump\w*|cross\w*|break\w*)\b")
+_ONE_OTHER = R(r"\bone\b(?P<a>.*?)\b(?:and|while|but|,)\s+the other\b(?P<b>.*)")
+_POSS_OWNER = R(r"\b(his|her|their|my)\s+(uncle|aunt|neighbou?r|friend|cousin|grandfather|grandpa|grandmother|"
+                r"brother|sister|father|dad|mother|mom|boss|colleague)'?s\s+(bike|car|scooter|scooty|vehicle|motorcycle|truck|auto)\b")
 _DRUNK = R(r"\b(drunk|drink(ing)? and driv\w*|after (a few )?drinks|daaru|daru|sharab\w*|pi ?ke|pee ?ke|peeke|"
            r"nashe? m[ei]n|under the influence|boozed|tipsy)\b")
 _DRONE = R(r"\bdrones?\b")
@@ -218,6 +222,12 @@ def apply(scn: dict) -> dict:
         notes.append(NOTE_LOW_POWER_EV)
         for e in scn["events"]:
             e["may"] = True
+    m = _SIGNAL_HINGLISH.search(text)
+    if m and not ({"SIGNAL_RED_LIGHT_JUMPING"} & _all_codes(scn)):
+        _add(scn, subj, "SIGNAL_RED_LIGHT_JUMPING", _clause_of(text, m))
+    _commercial_use(scn)
+    _one_and_other(scn, text)
+    _possessive_owner(scn, text)
     # gear implies the vehicle type: a helmet offence is on a two-wheeler, a seatbelt one in a car
     _imply_vehicles(scn)
     facts["notes"] = list(dict.fromkeys(notes))
@@ -260,3 +270,105 @@ def _imply_vehicles(scn: dict) -> None:
             if not any("rider" in (x.get("roles") or []) or "driver" in (x.get("roles") or [])
                        for x in actors.values() if x is not a and x.get("vehicle") == v["id"]):
                 a["roles"] = ["rider" if v["segment"] == "two_wheeler" else "driver"]
+
+
+def _vehicle_of(scn: dict, actor: dict, seg: str = "four_wheeler", use: Optional[str] = None) -> dict:
+    vmap = {v["id"]: v for v in scn.setdefault("vehicles", [])}
+    v = vmap.get(actor.get("vehicle") or "")
+    if v is None:
+        v = {"id": f"V{len(scn['vehicles']) + 1}", "segment": seg, "use": use or "private", "owner": None,
+             "occupants": None, "label": "vehicle"}
+        scn["vehicles"].append(v)
+        actor["vehicle"] = v["id"]
+    if use:
+        v["use"] = use
+    if not actor.get("roles"):
+        actor["roles"] = ["rider" if v.get("segment") == "two_wheeler" else "driver"]
+    return v
+
+
+def _commercial_use(scn: dict) -> None:
+    """A permit offence is about a transport vehicle: a private car run as a taxi is in commercial use."""
+    text = scn.get("text") or ""
+    actors = {a["id"]: a for a in scn.get("actors") or []}
+    for e in scn.get("events") or []:
+        if "COMM_NO_PERMIT" in e["offences"] and actors.get(e["actor"]):
+            goods = re.search(r"\b(truck|lorry|goods|tempo|trailer)\b", text, re.I)
+            v = _vehicle_of(scn, actors[e["actor"]], "heavy_vehicle" if goods else "four_wheeler",
+                            "commercial_goods" if goods else "commercial_passenger")
+            e["vehicle"] = v["id"]
+
+
+def _one_and_other(scn: dict, text: str) -> None:
+    """'My friend and his brother … one had no helmet and the other had no licence':
+    the first offence is the first person's, the second is the other's."""
+    m = _ONE_OTHER.search(text)
+    if not m:
+        return
+    people = [a for a in scn.get("actors") or [] if a.get("relation") != "self" and not a.get("is_victim")]
+    if len(people) < 2:
+        poss = re.search(r"\b(his|her|their)\s+(brother|sister|friend|cousin|son|daughter|father|mother)\b", text, re.I)
+        if not poss or not people:
+            return
+        rel = poss.group(2).lower()
+        new = {"id": f"A{len(scn['actors']) + 1}", "label": f"{poss.group(1).capitalize()} {rel}", "relation": "other",
+               "roles": list(people[0].get("roles") or []), "age": None, "licence": None, "is_victim": False,
+               "vehicle": None, "count": 1, "ref": poss.group(0)}
+        scn["actors"].append(new)
+        people.append(new)
+    first, second = people[0], people[1]
+    part_a, part_b = m.group("a"), m.group("b")
+    from scenario import extract_rules as _er
+    codes_a = {c for e in _er.extract(f"I {part_a}")["events"] for c in e["offences"]} if part_a.strip() else set()
+    codes_b = {c for e in _er.extract(f"I {part_b}")["events"] for c in e["offences"]} if part_b.strip() else set()
+    if not codes_a and not codes_b:
+        return
+    keep = []
+    for e in scn["events"]:
+        e["offences"] = [c for c in e["offences"] if c not in codes_a | codes_b]
+        if e["offences"]:
+            keep.append(e)
+    scn["events"] = keep
+    vmap = {v["id"]: v for v in scn.setdefault("vehicles", [])}
+    seg = (vmap.get(first.get("vehicle") or "") or {}).get("segment") or \
+        ("two_wheeler" if re.search(r"\b(bikes?|scooters?|scooty|motorcycles?)\b", text, re.I) else "four_wheeler")
+    for who, codes, part in ((first, codes_a, part_a), (second, codes_b, part_b)):
+        if codes:
+            if not who.get("roles"):
+                who["roles"] = list(first.get("roles") or ["rider"])
+            if not who.get("vehicle"):                      # each of them on their own vehicle
+                _vehicle_of(scn, who, seg)
+        # the licence fact belongs to whoever the licence offence was split to
+        if "DOC_NO_DL" in codes:
+            who["licence"] = "none"
+        elif who.get("licence") == "none":
+            who["licence"] = None
+            scn["events"].append({"id": f"O{len(scn['events']) + 1}", "actor": who["id"], "vehicle": who.get("vehicle"),
+                                  "offences": sorted(codes), "text": part.strip()[:160], "source": "lexicon"})
+
+
+def _possessive_owner(scn: dict, text: str) -> None:
+    """'his uncle's bike' — the uncle is a person in the story: the vehicle's owner."""
+    m = _POSS_OWNER.search(text)
+    if not m:
+        return
+    whose, rel = m.group(1).lower(), m.group(2).lower()
+    actors = scn.setdefault("actors", [])
+    owner = next((a for a in actors if rel in (a.get("relation") or "", (a.get("label") or "").lower())
+                  or rel in (a.get("label") or "").lower()), None)
+    if owner is None:
+        owner = {"id": f"A{len(actors) + 1}", "relation": rel if whose == "my" else "other",
+                 "label": f"Your {rel}" if whose == "my" else f"The {rel}", "roles": ["owner"], "age": None,
+                 "licence": None, "is_victim": False, "vehicle": None, "count": 1, "ref": m.group(0)}
+        actors.append(owner)
+    elif "owner" not in (owner.get("roles") or []):
+        owner.setdefault("roles", []).append("owner")
+    drivers = [a for a in actors if set(a.get("roles") or []) & {"driver", "rider"} and a is not owner]
+    seg = "two_wheeler" if m.group(3).lower() in ("bike", "scooter", "scooty", "motorcycle") else \
+        "heavy_vehicle" if m.group(3).lower() == "truck" else "three_wheeler" if m.group(3).lower() == "auto" else "four_wheeler"
+    for d in drivers[:1]:
+        v = _vehicle_of(scn, d, seg)
+        v["owner"] = owner["id"]
+        owner["vehicle"] = None
+    if re.search(r"\b(with (the |his |her )?\w*'?s? permission|let (him|her)|lent|gave (him|her))\b", text, re.I):
+        scn.setdefault("facts", {})["owner_permitted"] = True

@@ -115,7 +115,7 @@ def _render(session: dict, text: str, scn: dict, *, lead: str = "", intent: str 
             previous: Optional[list] = None) -> Optional[dict]:
     state, city, city_name = _ctx(session)
     result = analyse(scn, state_code=state, city_code=city)
-    if not result["persons"] and not result.get("conditional"):
+    if not result["persons"] and not result.get("conditional") and not (scn.get("facts") or {}).get("notes"):
         return None
     q = planner.pick(result, asked=session.get("scenario_asked"))
     if previous is not None:

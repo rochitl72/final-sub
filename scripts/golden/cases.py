@@ -22,8 +22,8 @@ CASES = [
         {"who": {"You": {"has": ["DOC_UNDERAGE", "SIGNAL_RED_LIGHT_JUMPING", "SAFETY_NO_HELMET_RIDER"]},
                  "son": {"has": ["SIGNAL_RED_LIGHT_JUMPING"]}}})]),
     ("L2", "dynamic", TN, [("My 16 year old son took his uncle's bike with the uncle's permission and rode without a helmet. I am his father.",
-        {"who": {"You": {"has": ["DOC_UNDERAGE"]}, "uncle": {"has": ["DOC_UNAUTHORIZED_USE_VEHICLE"]}},
-         "noreply": [r"driver is taken to be the vehicle's owner"]})]),
+        {"who": {"You": {"has": ["DOC_UNDERAGE"]}, "uncle": {}},           # s.199A: guardian OR owner
+         "reply": [r"guardian or the vehicle's owner"], "noreply": [r"driver is taken to be the vehicle's owner"]})]),
     ("L3", "dynamic", TN, [("I let my friend drive my car. He has no driving licence and he got stopped.",
         {"who": {"You": {"has": ["DOC_UNAUTHORIZED_USE_VEHICLE"]}, "friend": {"has": ["DOC_NO_DL"], "total": 5000}}})]),
     ("L4", "dynamic", TN, [("My hired driver jumped a red signal while driving my car with me in the back seat",
@@ -74,7 +74,7 @@ CASES = [
     ("G2", "dynamic", TN, [("helmt nai tha polce ne roka kitna fyn lagega", {"has": ["SAFETY_NO_HELMET_RIDER"]})]),
     ("G3", "dynamic", TN, [("tripple riding on activa, no lisense", {"has": ["SAFETY_MORE_THAN_2_ON_2W", "DOC_NO_DL"]})]),
     ("G4", "dynamic", TN, [("I was doing 95 in a 40 zone near a school",
-                            {"has": ["SPEED_EXCESSIVE_50PLUS", "SPEED_IN_RESIDENTIAL_SCHOOL_ZONE"]})]),
+                            {"has": ["SPEED_EXCESSIVE_50PLUS"]})]),   # one act of speeding: not charged twice
     ("G5", "dynamic", TN, [("so basically yesterday night i was coming back from my cousins wedding and the cops stopped me near the flyover, "
                             "i had my bike but forgot my papers at home and also my number plate was kind of broken, they said something about pollution certificate too",
                             {"not": ["DOC_NO_RC", "MOD_FAKE_NUMBER_PLATE"], "reply": [r"DigiLocker|mParivahan|produce"]})]),

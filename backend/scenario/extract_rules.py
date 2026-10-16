@@ -270,6 +270,9 @@ def extract(text: str) -> dict:
     res = get_violation_resolver()
     b = _Builder()
     full = text or ""
+    # v3: "my hired driver" / "our chauffeur" are the same person as "my driver"
+    full = re.sub(r"\b(hired|personal|private|paid|family|company)\s+(driver|chauffeur)\b", "driver", full, flags=re.I)
+    full = re.sub(r"\bchauffeur\b", "driver", full, flags=re.I)
     low = full.lower()
 
     self_a = None

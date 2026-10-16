@@ -190,6 +190,10 @@ def compose(result: dict, *, city_name: Optional[str], question: Optional[dict],
             lines.append(f"• {f['name']} for {who(target)}{amt}, {cond_txt}.")
 
     notes = [n for n in (facts.get("notes") or []) if n]
+    underage_payers = {p["actor"]["id"] for p in offenders for f in p["findings"] if f["code"] == "DOC_UNDERAGE"}
+    if len(underage_payers) > 1:
+        notes.append("s.199A makes the juvenile's **guardian or the vehicle's owner** liable — usually one of them is "
+                     "prosecuted, not both. Which one depends on the facts; a lawyer can confirm.")
     if notes:
         lines.append("")
         lines.extend(notes)

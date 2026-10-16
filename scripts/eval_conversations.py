@@ -111,7 +111,9 @@ SCENARIOS: List[S] = [
     S("A17_underage", [T("my 16 year old son was driving my car", vc_in=["DOC_UNDERAGE", "JUV_MINOR_DRIVING"])]),
     S("A18_ambulance", [T("I didn't give way to an ambulance on my bike", vc="EMERG_NO_WAY_TO_AMBULANCE")]),
     S("A19_horn", [T("my truck has a pressure horn", vc="NOISE_PRESSURE_HORN")]),
-    S("A20_no_rc", [T("I forgot the RC of my bike at home and got stopped", vc="DOC_NO_RC")]),
+    # v3 (audit G5): forgetting papers is failure to produce (s.130), not "no RC" — DigiLocker/mParivahan counts
+    S("A20_no_rc", [T("I forgot the RC of my bike at home and got stopped", vc=None,
+                      has=[r"(?i)digilocker|mparivahan"], note="forgot ≠ no RC")], modes=["dynamic"]),
 
     # ── B. Follow-ups within context ──────────────────────────────────────────
     S("B1_followup_chain", [
