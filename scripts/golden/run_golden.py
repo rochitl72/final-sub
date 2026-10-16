@@ -102,6 +102,10 @@ def check(env, exp, n_calls):
         bad.append(f"none of {exp['any']}")
     if exp.get("nocodes") and have:
         bad.append(f"charged {sorted(have)}")
+    if exp.get("not_friend_drunk"):
+        fr = person(env, "friend")
+        if fr and "IMPAIRED_DRUNK" in {o.get("code") for o in fr.get("offences") or []}:
+            bad.append("friend (not driving) charged with drunk driving")
     me = person(env, "You")
     for c in exp.get("not_self_codes", []):
         if me and c in {o.get("code") for o in me.get("offences") or []}:
