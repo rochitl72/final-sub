@@ -101,7 +101,7 @@ def test_background_refinement_replaces_answer():
     import threading
     newer_turn = threading.Event()               # the stale job must not finish before turn 6 exists
 
-    def fake_llm(text, call=None):               # the "model" also spots the lapsed insurance
+    def fake_llm(text, call=None):               # the "model" reads "the papers had lapsed" as no insurance
         if "cousin" in text:
             newer_turn.wait(5)
         out = eng.extract_rules.extract(text)
@@ -109,13 +109,13 @@ def test_background_refinement_replaces_answer():
         if drv is None:
             return out
         out["events"].append({"id": "L1", "actor": drv["id"], "vehicle": drv.get("vehicle"),
-                              "offences": ["DOC_NO_INSURANCE"], "text": "the insurance had lapsed"})
+                              "offences": ["DOC_NO_INSURANCE"], "text": "the papers had lapsed"})
         out["source"] = "llm"
         return out
     extract_llm.extract = fake_llm
     try:
         s = {"state_code": "TN", "city_code": "CHN", "city_name": "Chennai", "_turn_seq": 1}
-        first = maybe_handle(s, "my brother drove my car without a licence and jumped a red light, and the insurance had lapsed")
+        first = maybe_handle(s, "my brother drove my car without a licence and jumped a red light, and the papers had lapsed")
         assert first is not None and first.get("refining"), first
         for _ in range(50):
             ups = eng.take_updates(s)
@@ -127,7 +127,7 @@ def test_background_refinement_replaces_answer():
         assert "DOC_NO_INSURANCE" in codes, codes
         # a newer turn must win: a stale refinement is discarded
         s["_turn_seq"] = 5
-        maybe_handle(s, "my cousin drove my bike without a helmet and jumped a red light")
+        maybe_handle(s, "my cousin drove my bike without a helmet and jumped a red light, and the papers had lapsed")
         s["_turn_seq"] = 6
         newer_turn.set()
         time.sleep(0.5)

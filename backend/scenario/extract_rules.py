@@ -716,8 +716,9 @@ def extract(text: str) -> dict:
     if facts["owner_permitted"] is None and re.search(r"\btook my (car|bike|scooter|scooty|vehicle)\b", low):
         facts["owner_permitted"] = None   # unknown: may be with or without permission
 
-    return {"source": "rules", "actors": b.actors, "vehicles": b.vehicles, "events": b.events,
-            "facts": facts, "asks": asks, "text": full}
+    from scenario import lexicon
+    return lexicon.apply({"source": "rules", "actors": b.actors, "vehicles": b.vehicles, "events": b.events,
+                          "facts": facts, "asks": asks, "text": full})
 
 
 def _example_hits(clause: str) -> List[str]:

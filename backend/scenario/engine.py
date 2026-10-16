@@ -134,6 +134,10 @@ def _render(session: dict, text: str, scn: dict, *, lead: str = "", intent: str 
     session["scenario_q"] = q
     session["stage"] = "answered"
     session["last_user_story"] = scn.get("text") or text
+    seg = next((v.get("segment") for p in result["persons"] if p["findings"]
+                for v in [ (result.get("vehicles") or {}).get(p["actor"].get("vehicle") or "") or {} ] if v.get("segment")), None)
+    if seg:
+        session["vehicle_segment"] = seg
     if uniq:
         session["violation_code"] = uniq[0]["violation_code"]
         session["last_fine_card"] = uniq[0]
@@ -221,6 +225,26 @@ def _apply_edit(scn: dict, text: str) -> bool:
     return changed
 
 
+_GENERAL_Q = re.compile(r"^\s*(can|is|are|does|do|should|will|would|could|what|how|why|when|who|which|where)\b", re.I)
+_FINE_WORDS = re.compile(r"\b(fine|fines|penalty|challan|punishment|how much|kitna)\b", re.I)
+_STORY_MARK = re.compile(r"\b(i was|i got|i drove|i rode|i jumped|i had|i didn'?t|i forgot|caught me|stopped me|"
+                         r"my \w+ (was|drove|rode|got|had|took)|we were)\b", re.I)
+
+
+def _is_general_question(text: str) -> bool:
+    """'Can the police check my phone?' is a question about the law, not a story to charge."""
+    return bool(_GENERAL_Q.search(text)) and not _FINE_WORDS.search(text) and not _STORY_MARK.search(text)
+
+
+def _story_result(result: dict, scn: dict) -> bool:
+    """v3: one engine — any message where the rules found a definite offence (or a
+    note) goes through the case-file path, not only 'complex' multi-person stories."""
+    if _is_general_question(scn.get("text") or ""):
+        return False
+    has_findings = any(p.get("findings") for p in result.get("persons") or [])
+    return has_findings or bool((scn.get("facts") or {}).get("notes"))
+
+
 def maybe_handle(session: dict, text: str) -> Optional[dict]:
     text = (text or "").strip()
     if not text:
@@ -260,8 +284,8 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         # Slow self-hosted model: answer from rules now, let the LLM refine the
         # same answer in the background (the app polls /updates).
         _start_refinement(session, text, rules, complex_)
-        if not complex_:
-            return None                      # the regular pipeline answers now
+        if not _story_result(rules_result, rules):
+            return None                      # nothing to analyse: the regular pipeline answers
         session["scenario_asked"] = []
         try:
             out = _render(session, text, scn)
@@ -282,7 +306,7 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
             except Exception:
                 log.exception("scenario reasoner failed on LLM extraction")
                 scn = rules
-    if not complex_:
+    if not (complex_ and not _is_general_question(text) or _story_result(rules_result, scn)):
         return None
     session["scenario_asked"] = []
     try:

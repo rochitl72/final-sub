@@ -1,0 +1,262 @@
+"""
+High-precision lexicon layer, run on every rules extraction (v3).
+
+The retrieval-based clause matcher is good at recall and bad at saying "this is
+not an offence". This layer applies explicit, auditable rules on top of it:
+
+  * ADD    offences with unmistakable wording the matcher misses (Hinglish
+           drink-driving, >50% over the limit, lists of expired papers, suspended
+           licence, permits, overweight goods, people in a goods vehicle)
+  * DROP   offences invented from a shared word ("red light" → headlight offence,
+           "toll plaza" → FASTag, "drone" → speeding, "walking with a phone")
+  * MARK   offences the user is unsure about ("they said something about …")
+  * NOTE   things the Motor Vehicles Act doesn't cover, shown instead of being
+           forced onto the nearest code
+
+Every rule is a regex over the user's own words, so each result stays traceable.
+"""
+from __future__ import annotations
+
+import re
+from typing import List, Optional
+
+from .verifier import _cue_ok
+
+
+def R(p: str) -> re.Pattern:
+    return re.compile(p, re.I)
+
+
+_DRIVING = R(r"\b(driv\w*|drove|rid(e|ing)|rode|chala\w*|gaadi|gadi|bike|car|scooter|scooty|vehicle|signal|tod)\b")
+_DRUNK = R(r"\b(drunk|drink(ing)? and driv\w*|after (a few )?drinks|daaru|daru|sharab\w*|pi ?ke|pee ?ke|peeke|"
+           r"nashe? m[ei]n|under the influence|boozed|tipsy)\b")
+_DRONE = R(r"\bdrones?\b")
+_WALKING = R(r"\b(walking|walk|pedestrian|on foot|crossing the road)\b")
+_DRIVING_STRICT = R(r"\b(driv\w*|drove|rid(e|ing)|rode)\b")
+_FORGOT = R(r"\b(forgot|forget|left|didn'?t (carry|bring)|not carrying|wasn'?t carrying)\b.{0,30}\b(papers|documents?|docs|"
+            r"licen[cs]e|dl|rc|insurance|puc)\b|\b(papers|documents?|docs)\b.{0,20}\b(at home|in the house|back home)\b")
+_UNSURE = R(r"\b(said|told|mentioned|asked)\b.{0,25}\b(something|anything) about\b|\bnot sure\b|\bmaybe\b|\bmight\b|\bi think\b")
+_PLATE_BROKEN = R(r"\b(number ?plate|plate)\b.{0,30}\b(broken|damaged|cracked|bent|missing|illegible|unreadable|faded)\b|"
+                  r"\b(broken|damaged|cracked|bent|illegible|unreadable|faded)\b.{0,20}\b(number ?plate|plate)\b")
+_FAKE_PLATE = R(r"\b(fake|forged|copied|duplicate|false|someone else'?s)\b.{0,20}\b(plate|number)\b")
+_SUSPENDED = R(r"\blicen[cs]e\b.{0,30}\b(suspended|disqualified|cancell?ed|revoked|seized|impounded)\b|"
+               r"\b(suspended|disqualified|cancell?ed|revoked)\b.{0,15}\blicen[cs]e\b")
+_PERMIT_NONE = R(r"\b(without|no|didn'?t have|did not have|not having|expired)\b.{0,30}\bpermit\b|\bpermit\b.{0,15}\b(expired|lapsed)\b")
+_PRIVATE_AS_TAXI = R(r"\bprivate (car|vehicle|bike|scooter|van)\b.{0,40}\b(as (a )?taxi|for hire|paying passengers|commercial)\b|"
+                     r"\b(paying passengers|for hire|as a taxi)\b.{0,40}\bprivate\b|\bwhite ?(board|plate)\b.{0,30}\b(taxi|passengers|hire)\b")
+_GOODS_OVERWEIGHT = R(r"\b\d+(\.\d+)?\s*(tonnes?|tons?|t|kg)\b.{0,30}\b(over|above|more than|beyond)\b.{0,20}\b(weight|limit|permitted|capacity|allowed)\b|"
+                      r"\boverload(ed|ing)?\b.{0,20}\b(truck|lorry|tempo|goods|trailer)\b|\b(truck|lorry|tempo|trailer)\b.{0,30}\boverload(ed|ing)?\b|"
+                      r"\bover ?weight\b|\bover (its|the) (permitted|allowed) weight\b")
+_GOODS_VEHICLE = R(r"\b(tractor|trolley|truck|lorry|tempo|goods (vehicle|carrier)|pick-?up|trailer|dumper)\b")
+_PEOPLE_ON = R(r"\b(carrying|with|had|took|loaded with)\b.{0,15}\b(\d+|many|several|ten|twenty|some)?\s*(people|persons|passengers|"
+               r"labou?rers|workers|villagers|men|women|kids|children)\b|\b(people|persons|passengers|labou?rers|workers)\b.{0,20}"
+               r"\b(sitting|riding|standing|travel\w*)\b.{0,20}\b(on|in) the (trolley|back|truck|tractor)\b")
+_REPEAT = R(r"\b(second|third|fourth|fifth|2nd|3rd|4th|5th|another) time\b|\bagain\b|\brepeat(ed)? (offen[cs]e|offender)\b|"
+            r"\bcaught twice\b|\b(twice|three times|thrice) (this|in a|in the)\b")
+_LOW_POWER_EV = R(r"\b(under|below|less than|upto|up to)\s*250\s*(w|watts?)\b|\b250\s*(w|watts?)\b|"
+                  r"\b(under|below|less than|max(imum)?)\s*25\s*(km/?h|kmph|kph)\b")
+_HEADLIGHT_WORDS = R(r"\b(headlights?|head lights?|drl|aho|tail ?lights?|lights? (off|not working|broken))\b")
+_BACKSEAT_ONLY = R(r"\b(back|rear) seat\b")
+_SEATBELT_WORD = R(r"\bseat ?belts?\b")
+
+_DOC_LIST = [
+    ("DOC_NO_PUC", R(r"\b(puc|pollution (under control |certificate|cert)\w*)\b")),
+    ("DOC_NO_INSURANCE", R(r"\binsurance\b")),
+    ("RC", R(r"\b(rc|registration( certificate)?)\b")),
+]
+_DOC_ABSENT = R(r"\b(expired|lapsed|no|without|didn'?t have|did not have|not valid|invalid|out of date|overdue)\b")
+_DOC_EXPIRED = R(r"\b(expired|lapsed|out of date|overdue)\b")
+
+NOTE_FORGOT = ("**Forgot your papers?** Showing them on **DigiLocker or mParivahan** counts as producing them "
+               "(MV Act s.130). If you can't produce them, the general penalty under s.177 applies (₹500 for a first "
+               "offence) — not the much higher fines for having no RC, licence or insurance at all.")
+NOTE_DRONE = ("Flying a **drone** isn't covered by the Motor Vehicles Act — drones fall under the Drone Rules, 2021 — "
+              "so I haven't priced that part.")
+NOTE_WALKING = ("Using a phone while **walking** isn't a Motor Vehicles Act offence: the phone fine (s.184) applies to "
+                "drivers and riders, not pedestrians.")
+NOTE_LOW_POWER_EV = ("An e-scooter **under 250 W that can't go faster than 25 km/h** isn't treated as a motor vehicle "
+                     "(CMVR rule 2(u)), so licence, registration and helmet fines may not apply to it — check the "
+                     "vehicle's certificate. Amounts below assume it *is* a motor vehicle.")
+NOTE_REPEAT = "You said this has happened before, so the **repeat-offence** amounts apply where the Act has them."
+
+
+def _clause_of(text: str, m: re.Match) -> str:
+    start = max(text.rfind(".", 0, m.start()), text.rfind(",", 0, m.start()), text.rfind(" and ", 0, m.start()))
+    ends = [i for i in (text.find(".", m.end()), text.find(",", m.end())) if i != -1]
+    return text[max(0, start):(min(ends) if ends else len(text))].strip(" ,.")
+
+
+def _subject(scn: dict) -> Optional[dict]:
+    """Who added conduct belongs to: the one (non-victim) driver/rider, else the user."""
+    actors = scn.get("actors") or []
+    drivers = [a for a in actors if set(a.get("roles") or []) & {"driver", "rider"} and not a.get("is_victim")]
+    if len(drivers) == 1:
+        return drivers[0]
+    me = next((a for a in actors if a.get("relation") == "self"), None)
+    return me or (drivers[0] if drivers else None)
+
+
+def _ensure_self(scn: dict) -> dict:
+    me = next((a for a in scn["actors"] if a.get("relation") == "self"), None)
+    if me is None:
+        me = {"id": "A0", "label": "You", "relation": "self", "roles": [], "age": None, "licence": None,
+              "is_victim": False, "vehicle": None, "count": 1, "ref": "self"}
+        scn["actors"].insert(0, me)
+    return me
+
+
+def _all_codes(scn: dict) -> set:
+    return {c for e in scn.get("events") or [] for c in e.get("offences") or []}
+
+
+def _add(scn: dict, actor: dict, code: str, evidence: str, *, may: bool = False) -> None:
+    if code in _all_codes(scn):
+        return
+    ev = {"id": f"X{len(scn['events']) + 1}", "actor": actor["id"], "vehicle": actor.get("vehicle"),
+          "offences": [code], "text": evidence[:160], "source": "lexicon"}
+    if may:
+        ev["may"] = True
+    scn["events"].append(ev)
+
+
+def _drop(scn: dict, codes, where: Optional[re.Pattern] = None) -> None:
+    codes = set(codes)
+    for e in scn.get("events") or []:
+        if where is None or where.search(e.get("text") or ""):
+            e["offences"] = [c for c in e["offences"] if c not in codes]
+    scn["events"] = [e for e in scn["events"] if e["offences"]]
+
+
+def apply(scn: dict) -> dict:
+    text = scn.get("text") or ""
+    facts = scn.setdefault("facts", {})
+    notes: List[str] = list(facts.get("notes") or [])
+    scn.setdefault("events", [])
+    scn.setdefault("actors", [])
+
+    # ── DROP ────────────────────────────────────────────────────────────────
+    # the same cue-word rule the LLM verifier uses, applied to the rules reader too
+    for e in scn["events"]:
+        e["offences"] = [c for c in e["offences"] if _cue_ok(c, e.get("text") or text)]
+    scn["events"] = [e for e in scn["events"] if e["offences"]]
+    if not _HEADLIGHT_WORDS.search(text):                      # "red light" is a signal, not a headlight
+        _drop(scn, {"MOD_NO_HEADLIGHT_DRL", "LIGHT_NO_HEADLIGHTS_NIGHT"})
+    if _BACKSEAT_ONLY.search(text) and not _SEATBELT_WORD.search(text):
+        _drop(scn, {"SAFETY_NO_SEATBELT_PASSENGER", "SAFETY_NO_SEATBELT_DRIVER"})
+    if _DRONE.search(text):
+        if not re.search(r"\b(speed\w*|kmph|km/?h|fast)\b", text, re.I):
+            _drop(scn, {c for c in _all_codes(scn) if c.startswith("SPEED_")})
+        notes.append(NOTE_DRONE)
+    if _WALKING.search(text) and not _DRIVING_STRICT.search(text):
+        _drop(scn, {"DIST_MOBILE_USE", "DIST_HEADPHONES"})
+        notes.append(NOTE_WALKING)
+    if _GOODS_VEHICLE.search(text) and _PEOPLE_ON.search(text):
+        _drop(scn, {"OVERLOAD_PASSENGER"})
+    if _SUSPENDED.search(text):
+        _drop(scn, {"DOC_NO_DL"})
+    if not _FAKE_PLATE.search(text):
+        _drop(scn, {"MOD_FAKE_NUMBER_PLATE"})
+    forgot = _FORGOT.search(text)
+    if forgot:
+        _drop(scn, {"DOC_NO_RC", "DOC_NO_DL", "DOC_EXPIRED_RC"})
+        if not re.search(r"\b(no|without|expired|lapsed)\b.{0,15}\binsurance\b|\binsurance\b.{0,15}\b(expired|lapsed)\b", text, re.I):
+            _drop(scn, {"DOC_NO_INSURANCE"})
+        notes.append(NOTE_FORGOT)
+
+    # ── ADD ─────────────────────────────────────────────────────────────────
+    subj = _subject(scn) or _ensure_self(scn)
+    m = _DRUNK.search(text)
+    if m and _DRIVING.search(text):
+        _add(scn, subj, "IMPAIRED_DRUNK", _clause_of(text, m))
+    pct = facts.get("speed_over_pct")
+    if isinstance(pct, (int, float)) and pct > 50:
+        _add(scn, subj, "SPEED_EXCESSIVE_50PLUS", f"{pct}% over the limit")
+    m = _SUSPENDED.search(text)
+    if m and _DRIVING.search(text):
+        _add(scn, subj, "DOC_DISQUALIFIED_DRIVING", _clause_of(text, m))
+    m = _PERMIT_NONE.search(text) or _PRIVATE_AS_TAXI.search(text)
+    if m:
+        _add(scn, subj, "COMM_NO_PERMIT", _clause_of(text, m))
+    m = _GOODS_OVERWEIGHT.search(text)
+    if m:
+        _add(scn, subj, "OVERLOAD_GOODS_WEIGHT", _clause_of(text, m))
+    if _GOODS_VEHICLE.search(text):
+        m = _PEOPLE_ON.search(text)
+        if m:
+            _add(scn, subj, "OVERLOAD_GOODS_CARRYING_PASSENGERS", _clause_of(text, m))
+    pm = _PLATE_BROKEN.search(text)
+    if pm and not _FAKE_PLATE.search(text):
+        _add(scn, subj, "MOD_FANCY_NUMBERPLATE", _clause_of(text, pm), may=True)
+    # lists of papers: "my PUC, insurance and RC had all expired"
+    for sent in re.split(r"(?<=[.!?])\s+|,\s*(?=they|but|and the)", text):
+        if not _DOC_ABSENT.search(sent) and not _UNSURE.search(sent):
+            continue
+        if forgot and _FORGOT.search(sent):
+            continue
+        unsure = bool(_UNSURE.search(sent))
+        for code, rx in _DOC_LIST:
+            if not rx.search(sent):
+                continue
+            if code == "RC":
+                if forgot:
+                    continue
+                code = "DOC_EXPIRED_RC" if _DOC_EXPIRED.search(sent) else "DOC_NO_RC"
+            if code in _all_codes(scn):
+                if unsure:
+                    for e in scn["events"]:
+                        if code in e["offences"]:
+                            e["may"] = True
+                continue
+            if _DOC_ABSENT.search(sent) or unsure:
+                _add(scn, subj, code, sent, may=unsure)
+    for e in scn["events"]:                                   # "they said something about …" → may apply
+        if _UNSURE.search(e.get("text") or ""):
+            e["may"] = True
+    if _REPEAT.search(text):
+        facts["repeat"] = True
+    if _LOW_POWER_EV.search(text) and re.search(r"\b(e-?scooter|e-?bike|electric|ev|battery)\b", text, re.I):
+        notes.append(NOTE_LOW_POWER_EV)
+        for e in scn["events"]:
+            e["may"] = True
+    # gear implies the vehicle type: a helmet offence is on a two-wheeler, a seatbelt one in a car
+    _imply_vehicles(scn)
+    facts["notes"] = list(dict.fromkeys(notes))
+    return scn
+
+
+_HELMET = {"SAFETY_NO_HELMET_RIDER", "SAFETY_NO_HELMET_PILLION", "SAFETY_MORE_THAN_2_ON_2W", "SAFETY_NO_CHILD_2W"}
+_BELT = {"SAFETY_NO_SEATBELT_DRIVER", "SAFETY_NO_SEATBELT_PASSENGER", "SAFETY_NO_CHILD_RESTRAINT"}
+
+
+def _imply_vehicles(scn: dict) -> None:
+    actors = {a["id"]: a for a in scn.get("actors") or []}
+    vehicles = scn.setdefault("vehicles", [])
+    vmap = {v["id"]: v for v in vehicles}
+    for e in scn.get("events") or []:
+        codes = set(e.get("offences") or [])
+        seg = "two_wheeler" if codes & _HELMET else "four_wheeler" if codes & _BELT else None
+        if not seg:
+            continue
+        a = actors.get(e["actor"])
+        if not a:
+            continue
+        vid = e.get("vehicle") or a.get("vehicle")
+        v = vmap.get(vid) if vid else None
+        if v is None:
+            # share the vehicle of whoever drives / rides, else create one
+            host = next((x for x in actors.values() if x.get("vehicle") and x is not a
+                         and set(x.get("roles") or []) & {"driver", "rider"}), None)
+            v = vmap.get(host["vehicle"]) if host else None
+            if v is None:
+                v = {"id": f"V{len(vehicles) + 1}", "segment": seg, "use": "private", "owner": None,
+                     "occupants": None, "label": "two-wheeler" if seg == "two_wheeler" else "car"}
+                vehicles.append(v)
+                vmap[v["id"]] = v
+            a["vehicle"] = v["id"]
+            e["vehicle"] = v["id"]
+        if not v.get("segment"):
+            v["segment"] = seg
+        if a.get("relation") == "self" and not a.get("roles") and not a.get("is_victim"):
+            if not any("rider" in (x.get("roles") or []) or "driver" in (x.get("roles") or [])
+                       for x in actors.values() if x is not a and x.get("vehicle") == v["id"]):
+                a["roles"] = ["rider" if v["segment"] == "two_wheeler" else "driver"]

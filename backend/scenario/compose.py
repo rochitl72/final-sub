@@ -189,6 +189,11 @@ def compose(result: dict, *, city_name: Optional[str], question: Optional[dict],
             amt = f" — {_rupees(f['fine_first'])}" if f.get("fine_first") else ""
             lines.append(f"• {f['name']} for {who(target)}{amt}, {cond_txt}.")
 
+    notes = [n for n in (facts.get("notes") or []) if n]
+    if notes:
+        lines.append("")
+        lines.extend(notes)
+
     steps = _next_steps(result, asks, actors, kb)
     if steps:
         lines.append("")
