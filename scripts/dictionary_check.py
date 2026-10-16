@@ -63,7 +63,8 @@ def main() -> int:
             CREATE TABLE dict_atom (name TEXT PRIMARY KEY, term TEXT, predicate TEXT, negated INTEGER);
             CREATE TABLE violation_pattern (violation_code TEXT PRIMARY KEY REFERENCES violation(code),
                 atoms_json TEXT NOT NULL, excludes_json TEXT NOT NULL, segments_json TEXT, uses_json TEXT,
-                facts_json TEXT NOT NULL, deciding_json TEXT NOT NULL, derived INTEGER NOT NULL, note TEXT);
+                facts_json TEXT NOT NULL, deciding_json TEXT NOT NULL, derived INTEGER NOT NULL, note TEXT,
+                alternatives_json TEXT NOT NULL DEFAULT '[]');
         """)
         con.executemany("insert into dict_term values (?)", [(t,) for t in TERMS])
         con.executemany("insert into dict_predicate values (?)", [(p,) for p in PREDS])
@@ -72,9 +73,10 @@ def main() -> int:
         con.executemany("insert into dict_lexeme values (?,?,?)", rows)
         con.executemany("insert into dict_atom values (?,?,?,?)",
                         [(n, a["term"], a["pred"], None if a["neg"] is None else int(a["neg"])) for n, a in ATOMS.items()])
-        con.executemany("insert into violation_pattern values (?,?,?,?,?,?,?,?,?)",
+        con.executemany("insert into violation_pattern values (?,?,?,?,?,?,?,?,?,?)",
                         [(c, json.dumps(p["all"]), json.dumps(p["none"]), json.dumps(p["seg"]), json.dumps(p["use"]),
-                          json.dumps(p["facts"]), json.dumps(p["decide"]), int(p["derived"]), p["note"])
+                          json.dumps(p["facts"]), json.dumps(p["decide"]), int(p["derived"]), p["note"],
+                          json.dumps(p.get("alt") or []))
                          for c, p in PATTERNS.items()])
         con.commit()
         print(f"loaded into {DB.name}: {len(rows)} lexemes, {len(ATOMS)} atoms, {len(PATTERNS)} patterns")

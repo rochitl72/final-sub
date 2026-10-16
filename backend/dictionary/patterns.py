@@ -20,6 +20,7 @@ ATOMS = {
     "no_helmet": A("helmet", None, True),
     "no_seatbelt": A("seatbelt", None, True),
     "no_child_harness": A("child_harness", None, True),
+    "child_present": A("child"),
     # documents
     "no_licence": A("licence", None, True),
     "learner_only": A("learner_licence"),
@@ -124,9 +125,9 @@ ATOMS = {
     "took_without_permission": A(None, "take_without"),
 }
 
-P = lambda all_=(), none=(), seg=None, use=None, facts=None, decide=(), derived=False, note=None: {  # noqa: E731
+P = lambda all_=(), none=(), seg=None, use=None, facts=None, decide=(), derived=False, note=None, alt=(): {  # noqa: E731
     "all": list(all_), "none": list(none), "seg": seg, "use": use, "facts": facts or {}, "decide": list(decide),
-    "derived": derived, "note": note}
+    "derived": derived, "note": note, "alt": [list(a) for a in alt]}   # alt: other atom sets that also prove it
 
 TWO_W = ["two_wheeler"]
 MOTOR_CARS = ["four_wheeler", "four_wheeler_plus", "heavy_vehicle", "three_wheeler"]
@@ -267,7 +268,7 @@ PATTERNS = {
     "SAFETY_MORE_THAN_2_ON_2W": P(facts={"occupants_gt": 2}, seg=TWO_W, decide=["vehicle.occupants"]),
     "SAFETY_NO_ADAS": P(["adas_disabled"]),
     "SAFETY_NO_AIRBAG": P(["airbag_missing"]),
-    "SAFETY_NO_CHILD_2W": P(["no_child_harness"], seg=TWO_W),
+    "SAFETY_NO_CHILD_2W": P(["no_child_harness"], seg=TWO_W, alt=[["child_present", "no_helmet"]]),
     "SAFETY_NO_CHILD_RESTRAINT": P(facts={"child_unrestrained": True}),
     "SAFETY_NO_HELMET_PILLION": P(["no_helmet"], seg=TWO_W, facts={"role": "pillion"}),
     "SAFETY_NO_HELMET_RIDER": P(["no_helmet"], seg=TWO_W, facts={"role": "rider"}, decide=["actor.role"]),

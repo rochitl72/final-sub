@@ -8,6 +8,7 @@ outcome, fled, speed, zone, occupants, permission, questions asked).
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Dict, List, Optional, Tuple
 
@@ -728,8 +729,12 @@ def extract(text: str) -> dict:
         facts["owner_permitted"] = None   # unknown: may be with or without permission
 
     from scenario import lexicon
-    return lexicon.apply({"source": "rules", "actors": b.actors, "vehicles": b.vehicles, "events": b.events,
-                          "facts": facts, "asks": asks, "text": full})
+    scn = lexicon.apply({"source": "rules", "actors": b.actors, "vehicles": b.vehicles, "events": b.events,
+                         "facts": facts, "asks": asks, "text": full})
+    if os.environ.get("V4_MATCH", "1").strip() not in ("0", "false", "no"):
+        from dictionary import match            # v4: the schema dictionary generates and gates offences
+        scn = match.apply(scn)
+    return scn
 
 
 def _example_hits(clause: str) -> List[str]:

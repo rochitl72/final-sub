@@ -139,6 +139,8 @@ def _add(scn: dict, actor: dict, code: str, evidence: str, *, may: bool = False)
 
 def _drop(scn: dict, codes, where: Optional[re.Pattern] = None) -> None:
     codes = set(codes)
+    dropped = scn.setdefault("_dropped", [])       # explicit rules win: the v4 pattern generator won't re-add these
+    dropped.extend(c for c in sorted(codes) if c not in dropped)
     for e in scn.get("events") or []:
         if where is None or where.search(e.get("text") or ""):
             e["offences"] = [c for c in e["offences"] if c not in codes]
@@ -268,6 +270,13 @@ def apply(scn: dict) -> dict:
     _possessive_owner(scn, text)
     # gear implies the vehicle type: a helmet offence is on a two-wheeler, a seatbelt one in a car
     _imply_vehicles(scn)
+    # a seatbelt in the back / of a passenger is the passenger rule, whoever the sentence is about
+    if re.search(r"\b(back|rear) seat\b|\bpassengers?\b", text, re.I) and \
+            not re.search(r"\b(i was|i am|i'm|while) driv\w*|\bdriver\b.{0,20}\b(no|without)\b.{0,10}\bseat ?belt", text, re.I):
+        for e in scn["events"]:
+            e["offences"] = ["SAFETY_NO_SEATBELT_PASSENGER" if c == "SAFETY_NO_SEATBELT_DRIVER" else c for c in e["offences"]]
+        _drop(scn, set())
+        scn.setdefault("_dropped", []).append("SAFETY_NO_SEATBELT_DRIVER")
     facts["notes"] = list(dict.fromkeys(notes))
     return scn
 
@@ -304,6 +313,11 @@ def _imply_vehicles(scn: dict) -> None:
             e["vehicle"] = v["id"]
         if not v.get("segment"):
             v["segment"] = seg
+        if a.get("relation") == "self" and not a.get("roles") and not a.get("is_victim") and \
+                re.search(r"\b(back|rear) seat\b|\bpassenger\b|\bsitting (in|at) the back\b", scn.get("text") or "", re.I):
+            a["roles"] = ["passenger"]
+            if "SAFETY_NO_SEATBELT_DRIVER" in e["offences"]:
+                e["offences"] = ["SAFETY_NO_SEATBELT_PASSENGER" if c == "SAFETY_NO_SEATBELT_DRIVER" else c for c in e["offences"]]
         if a.get("relation") == "self" and not a.get("roles") and not a.get("is_victim"):
             if not any("rider" in (x.get("roles") or []) or "driver" in (x.get("roles") or [])
                        for x in actors.values() if x is not a and x.get("vehicle") == v["id"]):
