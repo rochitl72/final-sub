@@ -1942,6 +1942,35 @@ def _maybe_followup(session: dict, text: str, eng=None, *, new_match=None) -> Op
     }
 
 
+
+def _translate_and_retry(session: dict, text: str, llm_fn) -> Optional[dict]:
+    if session.get("_force_rules") or session.get("_translating") or not text:
+        return None
+    from scenario.translate import needs_translation, to_english, same_meaning_text, _NON_LATIN
+    if not needs_translation(text):
+        return None
+    if not _NON_LATIN.search(text) and is_traffic_related(text):
+        return None                        # ordinary English traffic text: the regular pipeline handles it
+    tr = to_english(text)
+    if not tr or same_meaning_text(tr["english"], text):
+        return None
+    if not tr["is_traffic"]:
+        return None                        # genuinely off-topic: the scope gate declines it below
+    session["_translating"] = True
+    try:
+        out = extract_and_reply(session, tr["english"], llm_fn=llm_fn)
+    finally:
+        session.pop("_translating", None)
+    if out:
+        lead = f"_I read this as: “{tr['english']}”_ — tell me if I got it wrong.\n\n"
+        for k in ("reply", "question"):
+            if out.get(k):
+                out[k] = lead + out[k]
+                break
+        out["translated_from"] = text
+    return out
+
+
 def extract_and_reply(
     session: dict,
     user_text: str,
@@ -2002,6 +2031,14 @@ def extract_and_reply(
         sc = None
     if sc is not None:
         return sc
+
+    # ── v4: translate INTO the dictionary's language, then re-run once ────────
+    # Unknown scripts, slang and non-keyword phrasing used to fall through to
+    # "outside what I cover". One short schema-constrained call rewrites the
+    # message as plain English (no facts added) and the whole pipeline runs on it.
+    tr_out = _translate_and_retry(session, text, llm_fn)
+    if tr_out is not None:
+        return tr_out
 
     # ── Deterministic understanding layer (nlu.py) ───────────────────────────
     pre = _pre_route(session, text, eng)

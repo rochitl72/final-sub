@@ -94,7 +94,7 @@ TERMS = {
     # loads
     "load_hazardous": [r"gas cylinders?", r"lpg", r"chemicals?", r"acid", r"explosives?", r"fireworks", r"fuel drums?",
                        r"petrol cans?", r"inflammable", r"flammable", r"hazardous"],
-    "load_projecting": [r"sticking out", r"projecting", r"protrud\w*", r"overhang\w*", r"(rods?|pipes?|poles?|bars?|tv|planks?).{0,30}(out|beyond|both sides)"],
+    "load_projecting": [r"sticking out", r"projecting", r"protrud\w*", r"overhang\w*", r"\b(rods?|pipes?|poles?|bars?|tvs?|planks?|ladders?)\b.{0,30}\b(sticking out|out (of|from|beyond)|beyond|both sides|hanging out)\b"],
     "load_rooftop": [r"(on|tied to) (the )?roof", r"roof ?(carrier|rack|top)", r"rooftop", r"luggage on (the )?(roof|top)"],
     "load_weight": [r"\d+(\.\d+)?\s*(tonnes?|tons?|kg)", r"over ?weight", r"overload\w*", r"permitted weight"],
     "axle": [r"axle"],

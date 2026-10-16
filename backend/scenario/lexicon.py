@@ -32,6 +32,10 @@ _SIGNAL_HINGLISH = R(r"\b(signal|light|lal batti)\b.{0,12}\b(tod\w*|todd\w*|jump
 _ONE_OTHER = R(r"\bone\b(?P<a>.*?)\b(?:and|while|but|,)\s+the other\b(?P<b>.*)")
 _POSS_OWNER = R(r"\b(his|her|their|my)\s+(uncle|aunt|neighbou?r|friend|cousin|grandfather|grandpa|grandmother|"
                 r"brother|sister|father|dad|mother|mom|boss|colleague)'?s\s+(bike|car|scooter|scooty|vehicle|motorcycle|truck|auto)\b")
+_THIRD_SUBJ = R(r"(?:^|[.,;]\s*|\band\s+|\bbut\s+)(?:a|an|the|some|another|one|this|that)\s+(?:[\w-]+\s+){0,3}?"
+                 r"(?P<noun>jeep|car|bus|truck|lorry|tanker|auto|rickshaw|bike|biker|scooter|cab|taxi|van|vehicle|tractor|"
+                 r"thief|driver|rider|motorist|guy|man|woman|person|stranger|policeman|cop|officer|chauffeur)\b"
+                 r"(?P<rest>[^.;]*)")
 _TRIPLE = R(r"\btriple (riding|ride|seat\w*)\b|\b(three|3) (of us|people|persons) on (a|one|the|my|his|her) (bike|scooter|scooty|activa|two[- ]wheeler)\b")
 _NO_BADGE = R(r"\b(no|without|didn'?t have|did not have)\b.{0,20}\bbadge\b")
 _ROAD_RAGE = R(r"\b(road rage|got into a fight|fought|punched|slapped|assault\w*|threaten\w*|abus\w* (him|her|the driver)|"
@@ -262,6 +266,7 @@ def apply(scn: dict) -> dict:
         heavy = vseg in ("heavy_vehicle", "four_wheeler_plus") or re.search(r"\b(truck|lorry|bus|tanker|trailer)\b", text, re.I)
         _add(scn, subj, "SPEED_OVER_MMV_HMV" if heavy else "SPEED_OVER_LMV", f"{pct}% over the limit")
     _sold_vehicle(scn, text, notes)
+    _third_party_subjects(scn, text)
     m = _SIGNAL_HINGLISH.search(text)
     if m and not ({"SIGNAL_RED_LIGHT_JUMPING"} & _all_codes(scn)):
         _add(scn, subj, "SIGNAL_RED_LIGHT_JUMPING", _clause_of(text, m))
@@ -450,3 +455,50 @@ def _sold_vehicle(scn: dict, text: str, notes: list) -> None:
         if me and v.get("owner") == me["id"]:
             v["owner"] = buyer["id"]
     notes.append(NOTE_SOLD)
+
+
+
+_SELF_SUBJ = re.compile(r"\b(i|i'm|i was|i had|me|we)\b", re.I)
+
+
+def _third_party_subjects(scn: dict, text: str) -> None:
+    """'A government jeep jumped the signal', 'the thief jumped a red light': the doer is that
+    third party, not the user. Offences the first pass put on 'You' for that clause move to them."""
+    actors = scn.setdefault("actors", [])
+    me = next((a for a in actors if a.get("relation") == "self"), None)
+    if not me:
+        return
+    for m in _THIRD_SUBJ.finditer(text):
+        clause = (m.group(0) or "").strip(" ,.;")
+        rest = m.group("rest") or ""
+        if _SELF_SUBJ.search(rest.split(" me ")[0][:0] + clause.split(m.group("noun"), 1)[0]):
+            continue                               # "I hit a car …": the user is the subject
+        mine = [e for e in scn.get("events") or [] if e["actor"] == me["id"]
+                and any(w and w in clause.lower() for w in re.findall(r"[a-z]{4,}", (e.get("text") or "").lower()))]
+        if not mine:
+            continue
+        noun = m.group("noun").lower()
+        label = "The " + ("driver" if noun in ("jeep", "car", "bus", "truck", "lorry", "tanker", "auto", "rickshaw",
+                                               "cab", "taxi", "van", "vehicle", "tractor") else noun)
+        if noun in ("jeep", "car", "bus", "truck", "lorry", "tanker", "auto", "cab", "taxi", "van", "tractor"):
+            label = f"The {noun} driver"
+        other = next((a for a in actors if a.get("label") == label), None)
+        if other is None:
+            other = {"id": f"A{len(actors) + 1}", "label": label, "relation": "other", "roles": ["driver"], "age": None,
+                     "licence": None, "is_victim": False, "vehicle": me.get("vehicle"), "count": 1, "ref": clause[:60]}
+            actors.append(other)
+        for e in mine:
+            e["actor"] = other["id"]
+        if not any(e["actor"] == me["id"] for e in scn.get("events") or []) and not _SELF_SUBJ.search(text):
+            me["roles"] = []
+            me["vehicle"] = None
+    # a stolen vehicle: taking it without authority is the thief's act, never the owner's
+    if re.search(r"\b(stolen|stole|theft|thief)\b", text, re.I):
+        thief = next((a for a in actors if "thief" in (a.get("label") or "").lower()), None)
+        for e in scn.get("events") or []:
+            if "DOC_TAKING_VEHICLE_WITHOUT_AUTH" in e["offences"] and me and e["actor"] == me["id"]:
+                if thief:
+                    e["actor"] = thief["id"]
+                else:
+                    e["offences"] = [c for c in e["offences"] if c != "DOC_TAKING_VEHICLE_WITHOUT_AUTH"]
+        scn["events"] = [e for e in scn["events"] if e["offences"]]

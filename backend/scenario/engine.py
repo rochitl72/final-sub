@@ -369,7 +369,8 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         elif any(m.get("role") == "user" for m in session.get("messages") or []):
             return None              # an older single-offence answer: the regular pipeline accumulates it
 
-    # 3. A new story.
+    # 3. A new story (priced where it happened, if the story names the place).
+    guards.place_in_story(session, text)
     rules = extract_rules.extract(text)
     state, city, _ = _ctx(session)
     try:

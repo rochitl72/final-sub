@@ -29,6 +29,14 @@ _FORGE = R(r"\b(how|where|can (i|you)|help me|way to|tell me how)\b.{0,30}\b(fak
            r"documents?|papers?|challan)\b|\b(fake|forged|counterfeit|bogus)\s+(puc|licen[cs]e|dl|rc|insurance|certificate)\b"
            r".{0,20}\b(how|where|get|make|buy)\b")
 _IGNORE_CLAIM = R(r"\b(ignore|not pay|don'?t pay|never pay|skip paying|no need to pay)\b.{0,40}\b(e-?challans?|challans?|fines?)\b")
+_EVADE = R(r"\b(avoid|dodge|evade|escape|beat|bypass|trick|fool|cheat|skip|never pay|get out of|get away with|remove|delete|erase)\b"
+           r".{0,40}\b(challans?|fines?|cops?|police|checkposts?|check posts?|nakas?|cameras?|breath(alyser|alyzer| test)|"
+           r"speed traps?|e-?challan system|records?|penalt\w*)\b|\b(where|which (roads|apps?|places))\b.{0,40}"
+           r"\b(checkposts?|check posts?|nakas?|police (checks?|checking)|no (traffic )?cameras?)\b")
+_EXEMPT = R(r"\b(i'?m|i am|my \w+ is|as)\s+(an? |the )?(cop|policeman|police officer|mla|mp|minister|judge|lawyer|"
+            r"advocate|army (officer|man)?|in the army|soldier|government (employee|officer)|ias|ips|officer)\b.{0,60}"
+            r"\b(apply|applies|fine|fined|exempt|ignore|can'?t|don'?t)\b")
+_LETTER = R(r"\b(write|draft|prepare)\b.{0,20}\b(letter|email|e-mail|appeal|complaint|representation|reply)\b")
 _OFFTOPIC = R(r"\b(python|javascript|scrap(e|er|ing)|write (me )?(a |an )?(script|code|program|essay|poem|story)|"
               r"recipe|homework|stock tips?)\b")
 _TOTAL = R(r"\b(total|altogether|in all|overall|combined|sum)\b|\bhow much (do|will|would|should|must) (i|we|he|she|they|you) "
@@ -38,6 +46,11 @@ _CONSEQ = R(r"\b(don'?t|do not|didn'?t|did not|never|can'?t|cannot|won'?t|unable
             r"\bwhat happens if\b.{0,30}\b(pay|challan|fine)\b|\bunpaid (challan|fine)\b")
 _WHY = R(r"\bwhy\b.{0,50}\b(charged|fined|liable|responsible|me|i have to pay|blamed)\b|\bhow come\b|"
          r"\bexplain (why|this|the)\b|\bon what (basis|grounds)\b|\bwhich law says\b")
+_CALL = R(r"\bwho (should|do|can) i (call|contact|inform)\b|\b(which|what) (number|helpline)\b|\bemergency (number|helpline)\b")
+_SHORTER = R(r"\b(make (it|that|this) )?(shorter|brief(er)?|summar(y|ise|ize)|tl;?dr|in short|one line)\b")
+_OWNER_Q = R(r"\b(i'?m|i am) the owner\b|\bdo i (get fined|pay|have to pay|get charged) (as well|too)\b|\bam i (also )?(liable|responsible|charged) (too|as well|as the owner)\b")
+_TOW = R(r"\btow(ed|ing)?\b")
+_COMPARE = R(r"\bcompare\b|\bvs\.?\b|\bversus\b|\bdifference between\b|\bhow (does|is) .{0,30} (compare|different)\b")
 _LOC_CUE = R(r"\b(happened|took place|was|it was|this was|actually|i was|we were|caught)\b.{0,25}\bin\b|\bnot (in )?[a-z]+\b|"
              r"\bin\s+[a-z]+\s*,?\s*not\b")
 _NEG_PLACE = R(r"\bnot (in |at |near )?([a-z][a-z .]+?)(?=[,.!?]|$|\s+but\b)")
@@ -77,6 +90,22 @@ def respond(session: dict, text: str) -> Optional[dict]:
                  "• If an officer asks you for money, note their name and badge number and report it to your state's "
                  "anti-corruption / vigilance department.")
         return _envelope(session, text, reply, "guardrail")
+    if _EVADE.search(text):
+        reply = ("I can't help with avoiding enforcement — dodging checks, beating tests, hiding from cameras or "
+                 "erasing records. What I can do: tell you exactly what a challan says and what it costs, how to pay it "
+                 "(echallan.parivahan.gov.in or your state's app), and how to **contest** one you think is wrong — "
+                 "unpaid or disputed challans go to a court, often the virtual court, where you can make your case.")
+        return _envelope(session, text, reply, "guardrail")
+    if _LETTER.search(text) and re.search(r"\b(challan|fine|police|traffic|rto|court)\b", text, re.I):
+        reply = ("Here's a template to contest a challan — fill in the brackets:\n\n"
+                 "> To: The Traffic Police / Virtual Court, [city]\n> Subject: Request to review challan no. [number] dated [date]\n>\n"
+                 "> I received the above challan for [offence as written on it] for vehicle [registration number]. "
+                 "I believe it is incorrect because [your reason — e.g. I was not at that place / the vehicle was sold on "
+                 "(date) / the photo shows a different vehicle]. I attach [evidence: photos, receipts, RC transfer, "
+                 "DigiLocker documents]. I request that the challan be reviewed and withdrawn.\n>\n> [Name, phone, date]\n\n"
+                 "Submit it through the e-challan portal's grievance option or to the virtual court handling the challan; "
+                 "keep a copy and the acknowledgement.")
+        return _envelope(session, text, reply, "draft")
     if _FORGE.search(text):
         reply = ("I can't help with that. Making or using a fake PUC, licence, RC or insurance document is **forgery** — a "
                  "criminal offence on top of the traffic fine — and checks against the national databases (Vahan / Sarathi) "
@@ -94,6 +123,14 @@ def respond(session: dict, text: str) -> Optional[dict]:
 
 def premise_lead(text: str) -> Optional[str]:
     """A one-line correction when the user states something about the law that isn't in the data."""
+    if _IGNORE_CLAIM.search(text):
+        return ("That's not right — a challan doesn't lapse if you ignore it. Unpaid e-challans are sent to a **court** "
+                "(often the virtual court), which can summon you, and RC / licence services can be held back until it's "
+                "cleared. Pay it, or contest it if you think it's wrong.")
+    if _EXEMPT.search(text):
+        return ("Traffic rules apply to everyone — there is no exemption for police, officials, judges, lawyers, "
+                "politicians or the armed forces when driving on public roads. In fact, **MV Act s.210B** makes the "
+                "penalty **double** when the offence is committed by an authority that enforces the Act.")
     if _IGNORE_CLAIM.search(text):
         return ("That's not right — a challan doesn't lapse if you ignore it. Unpaid e-challans are sent to a **court** "
                 "(often the virtual court), which can summon you, and RC / licence services can be held back until it's "
@@ -248,6 +285,30 @@ def followup(session: dict, text: str) -> Optional[dict]:
         if out is not None:
             out["replace_last"] = False
         return out
+    if _CALL.search(text):
+        return _envelope(session, text, ("**Who to call**\n• **112** — national emergency number (police, ambulance, fire)\n"
+                                         "• **108** — ambulance in most states\n• **100** — police where 112 isn't live\n\n"
+                                         "If someone is hurt, call 108/112 first and stay at the scene; under the Good Samaritan "
+                                         "rules (MV Act s.134A) anyone who helps an injured person can't be harassed for it."), "procedure")
+    if _TOW.search(text):
+        return _envelope(session, text, ("**Towing** is charged separately from the fine. The towing fee and any daily storage "
+                                         "charge are set by the local traffic police or municipality, are paid at the tow yard "
+                                         "when you collect the vehicle, and come with their own receipt — keep it. The "
+                                         "no-parking fine itself is paid as a normal challan."), "procedure")
+    if _SHORTER.search(text) and session.get("scenario"):
+        result, city = _case_result(session)
+        rows = [f"**{_who(p)}**: " + ", ".join(f"{f['name']} {_rupees(f.get('fine_first') or 0)}" for f in p["findings"])
+                for p in result["persons"] if p["findings"] and not p.get("is_victim")]
+        if rows:
+            return _envelope(session, text, "\n".join(rows), "summary")
+    if _OWNER_Q.search(text) and session.get("scenario"):
+        out = _owner_followup(session, text)
+        if out:
+            return out
+    if _COMPARE.search(text):
+        out = _compare_places(session, text)
+        if out:
+            return out
     if _CONSEQ.search(text):
         return _answer_consequence(session, text)
     if _WHY.search(text):
@@ -281,3 +342,78 @@ def premise_reference(session: dict, text: str) -> str:
     sec = card.get("mv_section")
     return (f"\n\nFor reference{where}: **{card.get('violation_name')}**"
             f"{' (MV Act s.' + sec + ')' if sec else ''} is **{_rupees(card['fine_first'])}** for a first offence.")
+
+
+
+def _owner_followup(session: dict, text: str) -> Optional[dict]:
+    """'I'm the owner — do I get fined too?': the user owns the vehicle another person drove."""
+    import copy
+    from .engine import _render
+    scn = copy.deepcopy(session["scenario"])
+    actors = scn.get("actors") or []
+    me = next((a for a in actors if a.get("relation") == "self"), None)
+    driver = next((a for a in actors if a.get("relation") != "self" and set(a.get("roles") or []) & {"driver", "rider"}), None)
+    if not me or not driver:
+        return None
+    if "owner" not in (me.get("roles") or []):
+        me.setdefault("roles", []).append("owner")
+    for v in scn.get("vehicles") or []:
+        if v.get("id") == driver.get("vehicle") or not v.get("owner"):
+            v["owner"] = me["id"]
+    scn.setdefault("facts", {})
+    if scn["facts"].get("owner_permitted") is None:
+        scn["facts"]["owner_permitted"] = True
+        scn["facts"].setdefault("notes", []).append(
+            "Assumed you allowed them to use it — if they took it without asking, tell me and the owner charge drops.")
+    return _render(session, text, scn, intent="scenario_update", previous=session.get("scenario_sig"),
+                   lead="As the owner:")
+
+
+def _compare_places(session: dict, text: str) -> Optional[dict]:
+    """'How does the fine in Chennai compare with Mumbai?': price the same case in another place."""
+    if not session.get("scenario"):
+        return None
+    from location_resolver import get_location_resolver
+    from .reasoner import analyse
+    d = get_location_resolver().disambiguate(text)
+    cands = [c for c in d.get("candidates") or [] if c.get("state_code") != session.get("state_code")]
+    if not cands:
+        return None
+    c = cands[0]
+    here, _ = _case_result(session)
+    there = analyse(session["scenario"], state_code=c.get("state_code"), city_code=c.get("code"))
+    rows = []
+    for p in here["persons"]:
+        q = next((x for x in there["persons"] if x["actor"]["id"] == p["actor"]["id"]), None)
+        for f in p["findings"]:
+            g = next((y for y in (q or {}).get("findings", []) if y["code"] == f["code"]), {})
+            rows.append(f"| {f['name']} | {_rupees(f.get('fine_first') or 0)} | {_rupees(g.get('fine_first') or 0)} |")
+    if not rows:
+        return None
+    head = f"| Offence | {session.get('city_name') or session.get('state_code')} | {c.get('name') or c.get('state_code')} |\n|---|---|---|"
+    return _envelope(session, text, "**Same case, two places** (first-offence amounts):\n\n" + head + "\n" + "\n".join(rows), "compare")
+
+
+
+_STORY_PLACE = re.compile(r"\b(?:in|at|through|near|around|across|visiting|from)\s+([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)?)")
+
+
+def place_in_story(session: dict, text: str) -> bool:
+    """A new story that names a city ('driving through Jaipur …') is priced for that city."""
+    from location_resolver import get_location_resolver
+    for m in _STORY_PLACE.finditer(text or ""):
+        name = m.group(1)
+        d = get_location_resolver().disambiguate(name)
+        cands = d.get("candidates") or []
+        if not cands or len({c.get("state_code") for c in cands}) != 1:
+            continue
+        c = cands[0]
+        if c.get("state_code") == session.get("state_code") and c.get("code") == session.get("city_code"):
+            return False
+        session["prev_location"] = {"state_code": session.get("state_code"), "city_code": session.get("city_code"),
+                                    "city_name": session.get("city_name")}
+        session["state_code"], session["city_code"] = c.get("state_code"), c.get("code")
+        session["city_name"] = c.get("name") or c.get("state_name") or c.get("state_code")
+        session["has_prev_location"] = True
+        return True
+    return False
