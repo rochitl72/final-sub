@@ -35,12 +35,26 @@ logging.disable(logging.WARNING)
 import llm_provider  # noqa: E402
 
 CALLS = []
+CURRENT = {}
 _orig = llm_provider.ollama_chat
+
+
+CALL_LOG = Path("/tmp/golden_llm_calls.jsonl")
 
 
 def _counted(messages, **kw):
     CALLS.append(sum(len(m.get("content") or "") for m in messages))
-    return _orig(messages, **kw)
+    t0 = time.time()
+    try:
+        return _orig(messages, **kw)
+    finally:
+        try:
+            st = dict(llm_provider.last_stats() or {})
+        except Exception:
+            st = {}
+        with CALL_LOG.open("a") as fh:
+            fh.write(json.dumps({"case": CURRENT.get("case"), "chars": CALLS[-1], "secs": round(time.time() - t0, 1),
+                                 "prompt_tokens": st.get("prompt_tokens"), "output_tokens": st.get("output_tokens")}) + "\n")
 
 
 llm_provider.ollama_chat = _counted
@@ -114,6 +128,7 @@ def check(env, exp, n_calls):
 
 def run_case(case):
     cid, mode, loc, turns = case
+    CURRENT["case"] = cid
     sid = client.post("/api/sessions/new", json={"mode": mode}, headers=H).json()["session_id"]
     client.post(f"/api/session/{sid}/turn", json={"prefer_rules": not args.ai}, headers=H)
     if loc:

@@ -90,11 +90,8 @@ def llm_allowed(rules: dict, text: str) -> bool:
         return False
     if len(text.split()) < 6:
         return False
-    explained = [_n(e.get("text") or "") for e in rules.get("events") or []]
-    gaps = [c for c in extract_rules._clauses(text)
-            if _CONDUCT.search(c) and not any(_n(c) and (_n(c) in t or t in _n(c)) for t in explained if t)]
-    third = [a for a in rules.get("actors") or [] if a.get("relation") != "self" and not a.get("is_victim")]
-    return bool(gaps) or len(third) >= 2
+    from .extract_llm import needs_llm
+    return needs_llm(text, rules)
 
 
 def analyse_text(text: str, *, state_code=None, city_code=None, use_llm: bool = False, llm_call=None) -> dict:

@@ -460,12 +460,44 @@ never put someone else's act on "You"; use NEW only for a person not in PEOPLE (
 If nothing is missing return {"add":[],"new_people":[]}. JSON only."""
 
 
+_DESCRIPTIVE = re.compile(r"^\s*(i|we|he|she|they|my \w+)\s+(was|were|am|is)\s+(a |the |just )?(passenger|pillion|sitting|"
+                          r"in (a|the) (cab|taxi|auto|car|bus|back))\b|\bwith (a |my |his |her |their )?(helmet|seat ?belt|"
+                          r"valid (driving )?licen[cs]e)\b|\b(was|were) wearing\b", re.I)
+
+
+def _fact_clause(c: str) -> bool:
+    """Clauses the reasoner already uses as FACTS (collision, injury, fleeing, licence, age)."""
+    from scenario import extract_rules as er
+    return any(rx.search(c) for rx in (er._COLLISION, er._OUTCOME_DEATH, er._OUTCOME_GRIEVOUS, er._OUTCOME_INJURY,
+                                       er._FLED, er._LICENCE_NONE, er._LICENCE_EXPIRED, er._LICENCE_LEARNER))
+
+
 def gap_clauses(text: str, rules: dict) -> list:
+    """Clauses describing conduct that neither an offence nor a reasoner fact explains."""
     from scenario import extract_rules
     from scenario.engine import _CONDUCT, _n
-    explained = [_n(e.get("text") or "") for e in rules.get("events") or []]
-    return [c.strip() for c in extract_rules._clauses(text)
-            if _CONDUCT.search(c) and not any(_n(c) and (_n(c) in t or t in _n(c)) for t in explained if t)]
+    norm = lambda x: _n(re.sub(r"\b(hired|personal|private|paid|family|company)\s+(driver|chauffeur)\b", "driver", x, flags=re.I))  # noqa: E731
+    explained = [norm(e.get("text") or "") for e in rules.get("events") or []]
+    out = []
+    for c in extract_rules._clauses(text):
+        nc = norm(c)
+        if not _CONDUCT.search(c) or _DESCRIPTIVE.search(c) or _fact_clause(c):
+            continue
+        if any(nc and (nc in t or t in nc) for t in explained if t):
+            continue
+        out.append(c.strip())
+    return out
+
+
+_AMBIGUOUS_WHO = re.compile(r"\b(he|she|him|her|one of them|the other|both|either)\b", re.I)
+
+
+def needs_llm(text: str, rules: dict) -> bool:
+    """Unexplained conduct, or two+ third parties with pronouns the rules may have mis-assigned."""
+    if (rules.get("facts") or {}).get("notes") and not rules.get("events"):
+        return False                 # the lexicon already decided this isn't an MV Act offence
+    third = [a for a in rules.get("actors") or [] if a.get("relation") != "self" and not a.get("is_victim")]
+    return bool(gap_clauses(text, rules)) or (len(third) >= 2 and bool(_AMBIGUOUS_WHO.search(text)))
 
 
 def extract_gaps(text: str, rules: dict, call=None) -> Optional[dict]:
@@ -475,7 +507,7 @@ def extract_gaps(text: str, rules: dict, call=None) -> Optional[dict]:
     kb = get_kb()
     gaps = gap_clauses(text, rules)
     people = [a for a in rules.get("actors") or [] if not a.get("is_victim")]
-    if not gaps and len([a for a in people if a.get("relation") != "self"]) < 2:
+    if not needs_llm(text, rules):
         return None
     cands = []
     for g in gaps or [text]:
