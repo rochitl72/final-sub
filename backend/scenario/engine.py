@@ -383,7 +383,8 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
     if use_llm and _async_mode():
         # Slow self-hosted model: answer from rules now, let the LLM refine the
         # same answer in the background (the app polls /updates).
-        _start_refinement(session, text, rules, complex_)
+        # "answered" = the rules already put a case on screen (multi-person or a definite offence)
+        _start_refinement(session, text, rules, complex_ or _story_result(rules_result, rules))
         if not _story_result(rules_result, rules):
             if premise:
                 return guards._envelope(session, text, premise + guards.premise_reference(session, text), "premise")
@@ -528,7 +529,9 @@ def _start_refinement(session: dict, text: str, rules: dict, rules_answered: boo
                             upd = _render(session, text, scn2, intent="scenario_update",
                                           previous=session.get("scenario_sig"),
                                           lead="Checked in more detail.")
-                    elif _complex(res2, scn2, text):
+                    elif _complex(res2, scn2, text) or _story_result(res2, scn2):
+                        # the rules found nothing, the verified LLM patch did: replace the instant
+                        # "which area?" answer with the case (v4 fix — was dropped for single offences)
                         session["scenario_asked"] = []
                         upd = _render(session, text, scn2, lead="Checked in more detail.")
                     if upd is not None:
