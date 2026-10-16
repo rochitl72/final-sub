@@ -113,6 +113,8 @@ def test_background_refinement_replaces_answer():
         out["source"] = "llm"
         return out
     extract_llm.extract = fake_llm
+    orig_gaps = extract_llm.extract_gaps
+    extract_llm.extract_gaps = lambda t, r, call=None: fake_llm(t)   # v3 engine calls the gap-only extractor
     try:
         s = {"state_code": "TN", "city_code": "CHN", "city_name": "Chennai", "_turn_seq": 1}
         first = maybe_handle(s, "my brother drove my car without a licence and jumped a red light, and the papers had lapsed")
@@ -134,6 +136,7 @@ def test_background_refinement_replaces_answer():
         assert not eng.take_updates(s)
     finally:
         extract_llm.extract = orig
+        extract_llm.extract_gaps = orig_gaps
         os.environ.pop("LLM_ASYNC_EXTRACT", None)
 
 

@@ -442,3 +442,84 @@ def merge(llm: dict, rules: dict) -> dict:
         a["label"] = _label(a)
     out["asks"] = list(dict.fromkeys((out.get("asks") or []) + (rules.get("asks") or [])))
     return out
+
+
+
+# ── v3: gap-only extraction ─────────────────────────────────────────────────
+# The rules case is already built. The LLM sees only what the rules could not
+# explain, proposes a small patch, and the verifier decides. Prompt ≈ 400–600
+# tokens (was ~1,600) and output ≈ 60–150 tokens (was 180–370).
+
+_GAP_SYSTEM = """You check an Indian road-incident story for traffic offences a rule engine missed.
+You get: the PEOPLE already identified (with ids), the CLAUSES the engine could not explain, and CANDIDATE codes.
+Return ONE JSON object:
+{"add":[{"person":"<id from PEOPLE, or NEW>","offences":["CODE"],"evidence":"exact words from the story"}],
+ "new_people":[{"label":"short name","relation":"friend|brother|sister|son|daughter|cousin|uncle|other","roles":["driver|rider|pillion|passenger|owner"],"evidence":"exact words"}]}
+Rules: only CANDIDATE codes; only conduct the story actually states; evidence copied word-for-word; put each offence on the person who did it;
+never put someone else's act on "You"; use NEW only for a person not in PEOPLE (then also list them in new_people, in the same order).
+If nothing is missing return {"add":[],"new_people":[]}. JSON only."""
+
+
+def gap_clauses(text: str, rules: dict) -> list:
+    from scenario import extract_rules
+    from scenario.engine import _CONDUCT, _n
+    explained = [_n(e.get("text") or "") for e in rules.get("events") or []]
+    return [c.strip() for c in extract_rules._clauses(text)
+            if _CONDUCT.search(c) and not any(_n(c) and (_n(c) in t or t in _n(c)) for t in explained if t)]
+
+
+def extract_gaps(text: str, rules: dict, call=None) -> Optional[dict]:
+    """A small LLM patch over the rules case, returned in the shape verify_merge expects."""
+    import llm_chatbot
+    call = call or llm_chatbot._call_groq
+    kb = get_kb()
+    gaps = gap_clauses(text, rules)
+    people = [a for a in rules.get("actors") or [] if not a.get("is_victim")]
+    if not gaps and len([a for a in people if a.get("relation") != "self"]) < 2:
+        return None
+    cands = []
+    for g in gaps or [text]:
+        cands += [c for c in kb.candidates(g, 8) if c not in cands]
+    found = {c for e in rules.get("events") or [] for c in e.get("offences") or []}
+    cands = [c for c in cands if c not in found][:14]
+    if not cands:
+        return None
+    names = {ln.split("=", 1)[0].split(":", 1)[0].strip(): ln for ln in kb.catalogue_lines()}
+    cand_lines = "\n".join(names.get(c, c) for c in cands)
+    plines = "\n".join(f"{a['id']}: {a.get('label')} ({a.get('relation')}; {', '.join(a.get('roles') or []) or 'role unknown'})"
+                        f" — already charged: {', '.join(c for e in rules.get('events') or [] if e['actor'] == a['id'] for c in e['offences']) or 'nothing'}"
+                        for a in people)
+    user = (f"STORY:\n{text.strip()[:1200]}\n\nPEOPLE:\n{plines or '(none)'}\n\nCLAUSES NOT EXPLAINED:\n"
+            + ("\n".join(f"- {g}" for g in gaps) or "- (who did what is unclear)")
+            + f"\n\nCANDIDATE codes:\n{cand_lines}\n\nJSON only.")
+    try:
+        raw = call([{"role": "system", "content": _GAP_SYSTEM}, {"role": "user", "content": user}],
+                   max_tokens=300, temperature=0.0, json_mode=True, reasoning=False)
+        data = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
+    except Exception as exc:
+        log.info("gap extraction unavailable: %s", exc)
+        return None
+    # → the verify_merge input shape: the rules people (same ids) + any new people + proposed events
+    actors = [dict(a) for a in rules.get("actors") or []]
+    new_ids = []
+    for i, npn in enumerate(data.get("new_people") or []):
+        if not isinstance(npn, dict):
+            continue
+        nid = f"N{i + 1}"
+        actors.append({"id": nid, "label": str(npn.get("label") or "Someone")[:40], "relation": (npn.get("relation") or "other").lower(),
+                       "roles": [r for r in (npn.get("roles") or []) if isinstance(r, str)], "age": None, "licence": None,
+                       "is_victim": False, "vehicle": None, "count": 1, "ref": str(npn.get("evidence") or "")[:60]})
+        new_ids.append(nid)
+    ids = {a["id"] for a in actors}
+    events, new_i = [], 0
+    for ev in data.get("add") or []:
+        if not isinstance(ev, dict):
+            continue
+        pid = str(ev.get("person") or "")
+        if pid.upper() == "NEW":
+            pid = new_ids[new_i] if new_i < len(new_ids) else ""
+            new_i += 1
+        codes = [c for c in (ev.get("offences") or []) if isinstance(c, str) and c in cands]
+        if pid in ids and codes:
+            events.append({"id": f"G{len(events) + 1}", "actor": pid, "offences": codes, "text": str(ev.get("evidence") or "")[:160]})
+    return {"source": "llm-gaps", "actors": actors, "vehicles": [], "events": events, "facts": {}, "asks": []}

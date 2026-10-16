@@ -380,7 +380,7 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         return out
     if use_llm:
         from . import extract_llm
-        llm = extract_llm.extract(text)
+        llm = extract_llm.extract_gaps(text, rules)
         if llm:
             scn, rep = verify_merge(llm, rules, text)
             log.info("verifier: %s", rep)
@@ -493,7 +493,7 @@ def _start_refinement(session: dict, text: str, rules: dict, rules_answered: boo
         upd = None
         try:
             from . import extract_llm
-            llm = extract_llm.extract(text)
+            llm = extract_llm.extract_gaps(text, rules)
             if llm:
                 scn2, rep = verify_merge(llm, rules, text)
                 log.info("verifier: %s", rep)
