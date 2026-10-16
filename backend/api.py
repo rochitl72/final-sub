@@ -230,6 +230,10 @@ async def _startup() -> None:
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
+_CASE_KEYS = ("scenario", "scenario_sig", "scenario_q", "scenario_asked", "card_history", "last_user_story",
+              "prev_location", "has_prev_location")
+
+
 def _lazy_load_session(session_id: str) -> Optional[dict]:
     """If `session_id` lives only in SQLite (server was restarted), build a
     minimal in-memory session from the persisted summary so the dialog
@@ -251,6 +255,9 @@ def _lazy_load_session(session_id: str) -> Optional[dict]:
         if v is not None:
             s[k] = v
     s["mode"] = row.get("mode") or "static"
+    for k, v in (summary.get("_case") or {}).items():       # v3: the case file
+        if k in _CASE_KEYS:
+            s[k] = v
     # Restore the last few real messages so the LLM has some context.
     # F4: drop side-effect breadcrumbs before slicing so they never reach the LLM.
     msgs = [m for m in store.get_messages(session_id) if not _is_breadcrumb(m)]
@@ -354,6 +361,10 @@ def _persist_turn_out(sid: str, out: dict, s: dict) -> None:
     store.append_message(sid, "assistant", content, payload=payload or None)
 
     summary = session_state(s)
+    # v3: the case file travels with the summary, so a restart doesn't lose the story
+    case = {k: s.get(k) for k in _CASE_KEYS if s.get(k) is not None}
+    if case:
+        summary["_case"] = case
     new_title: Optional[str] = None
     # Title-trigger intents: explicit calculator answer, smart-relocation
     # update, or a narrate-phase reply that ends up attaching a fine card.
@@ -619,8 +630,10 @@ async def session_turn(session_id: str, body: TurnBody):
     dm = get_dialog_manager()
     _persist_turn_in(session_id, message=body.message, chip_id=body.chip_id)
     try:
-        out = dm.turn(s, message=body.message, chip_id=body.chip_id,
-                      chip_ids=body.chip_ids, other_text=body.other_text)
+        from scenario.engine import session_lock
+        with session_lock(s):               # v3: never interleave with a background refinement
+            out = dm.turn(s, message=body.message, chip_id=body.chip_id,
+                          chip_ids=body.chip_ids, other_text=body.other_text)
     except Exception:
         log.exception("dialog_manager.turn failed")
         raise HTTPException(status_code=500, detail="Dialog engine error")

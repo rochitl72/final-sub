@@ -470,6 +470,21 @@ def _async_mode() -> bool:
     return llm_provider.provider() == "ollama"
 
 
+_SESSION_LOCKS: dict = {}
+_SESSION_LOCKS_GUARD = _threading.Lock()
+
+
+def session_lock(session: dict):
+    """One re-entrant lock per conversation: a user turn and a background refinement
+    never write to the same session at the same time."""
+    key = session.get("session_id") or id(session)
+    with _SESSION_LOCKS_GUARD:
+        lk = _SESSION_LOCKS.get(key)
+        if lk is None:
+            lk = _SESSION_LOCKS[key] = _threading.RLock()
+    return lk
+
+
 def _start_refinement(session: dict, text: str, rules: dict, rules_answered: bool) -> None:
     seq = session.get("_turn_seq", 0)
     session["_refining"] = True
@@ -486,7 +501,7 @@ def _start_refinement(session: dict, text: str, rules: dict, rules_answered: boo
                     return                          # nothing new survived — the rules answer stands
                 state, city, _ = _ctx(session)
                 res2 = analyse(scn2, state_code=state, city_code=city)
-                with _refine_lock:
+                with session_lock(session), _refine_lock:
                     if session.get("_turn_seq", 0) != seq:
                         return                      # the user moved on — never overwrite a newer answer
                     if rules_answered:
