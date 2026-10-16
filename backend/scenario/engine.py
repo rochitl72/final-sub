@@ -508,6 +508,7 @@ def session_lock(session: dict):
 def _start_refinement(session: dict, text: str, rules: dict, rules_answered: bool) -> None:
     seq = session.get("_turn_seq", 0)
     session["_refining"] = True
+    vc_before = session.get("violation_code")
 
     def job():
         upd = None
@@ -519,6 +520,16 @@ def _start_refinement(session: dict, text: str, rules: dict, rules_answered: boo
                 log.info("verifier: %s", rep)
                 if not rep["accepted"]:
                     return                          # nothing new survived — the rules answer stands
+                # keep what the regular pipeline matched for this same message (add, never replace)
+                vc_now = session.get("violation_code")
+                have = {c for e in scn2.get("events") or [] for c in e.get("offences") or []}
+                if not rules_answered and vc_now and vc_now != vc_before and vc_now not in have:
+                    doer = next((a for a in scn2.get("actors") or [] if set(a.get("roles") or []) & {"driver", "rider"}
+                                 and not a.get("is_victim")), None) or next(
+                        (a for a in scn2.get("actors") or [] if a.get("relation") == "self"), None)
+                    if doer:
+                        scn2.setdefault("events", []).append({"id": "P1", "actor": doer["id"], "vehicle": doer.get("vehicle"),
+                                                              "offences": [vc_now], "text": text[:160], "source": "pipeline"})
                 state, city, _ = _ctx(session)
                 res2 = analyse(scn2, state_code=state, city_code=city)
                 with session_lock(session), _refine_lock:
