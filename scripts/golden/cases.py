@@ -23,7 +23,8 @@ CASES = [
                  "son": {"has": ["SIGNAL_RED_LIGHT_JUMPING"]}}})]),
     ("L2", "dynamic", TN, [("My 16 year old son took his uncle's bike with the uncle's permission and rode without a helmet. I am his father.",
         {"who": {"You": {"has": ["DOC_UNDERAGE"]}, "uncle": {}},           # s.199A: guardian OR owner
-         "reply": [r"guardian or the vehicle's owner"], "noreply": [r"driver is taken to be the vehicle's owner"]})]),
+         "reply": [r"guardian or the vehicle's owner"], "noreply": [r"driver is taken to be the vehicle's owner"]}),
+        ("how much do I pay in total?", {"reply": [r"26,000", r"counted once"], "noreply": [r"52,000"]})]),
     ("L3", "dynamic", TN, [("I let my friend drive my car. He has no driving licence and he got stopped.",
         {"who": {"You": {"has": ["DOC_UNAUTHORIZED_USE_VEHICLE"]}, "friend": {"has": ["DOC_NO_DL"], "total": 5000}}})]),
     ("L4", "dynamic", TN, [("My hired driver jumped a red signal while driving my car with me in the back seat",

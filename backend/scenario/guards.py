@@ -114,6 +114,7 @@ def _answer_total(session: dict, text: str) -> Optional[dict]:
     result, city_name = _case_result(session)
     repeat = bool((result.get("facts") or {}).get("repeat"))
     lines, grand = [], 0
+    deemed_seen, either_or = set(), False      # s.199A: guardian OR owner — count those charges once overall
     for p in result["persons"]:
         if p.get("is_victim"):
             continue
@@ -122,7 +123,14 @@ def _answer_total(session: dict, text: str) -> Optional[dict]:
             continue
         amt = sum(((f.get("fine_repeat") if repeat else None) or f.get("fine_first") or 0) * f.get("count", 1)
                   for f in liable)
-        grand += amt
+        for f in liable:
+            one = ((f.get("fine_repeat") if repeat else None) or f.get("fine_first") or 0) * f.get("count", 1)
+            if f["code"] == "DOC_UNDERAGE" or f.get("deemed"):
+                if f["code"] in deemed_seen:
+                    either_or = True
+                    continue
+                deemed_seen.add(f["code"])
+            grand += one
         parts = ", ".join(f"{f['name'].lower()} {_rupees(((f.get('fine_repeat') if repeat else None) or f.get('fine_first') or 0))}"
                           for f in liable)
         lines.append(f"• **{_who(p)}:** {_rupees(amt)} ({parts})")
@@ -131,6 +139,9 @@ def _answer_total(session: dict, text: str) -> Optional[dict]:
     kind = "as repeat offences" if repeat else "if these are first offences"
     head = f"**Total {kind}{' in ' + city_name if city_name else ''}: {_rupees(grand)}**"
     tail = []
+    if either_or:
+        tail.append("The s.199A amounts are counted once in the total: the law makes the juvenile's guardian **or** "
+                    "the vehicle's owner liable, not both.")
     if any(f["certainty"] != "liable" for p in result["persons"] for f in p["findings"]) or result.get("conditional"):
         tail.append("Charges marked \"may apply\" aren't included.")
     if any(f.get("compoundable") is False or (f.get("card") or {}).get("compoundable") is False
