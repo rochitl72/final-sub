@@ -1,0 +1,1355 @@
+[
+ {
+  "variant": "A_free_json",
+  "secs": 11.7,
+  "prompt_tokens": 314,
+  "output_tokens": 51,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [
+   "IMPAIRED_DRUNK"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O02",
+  "cands_include_answer": false
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.0,
+  "prompt_tokens": 314,
+  "output_tokens": 51,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [
+   "IMPAIRED_DRUNK"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O02",
+  "cands_include_answer": false
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 7.76,
+  "prompt_tokens": 214,
+  "output_tokens": 70,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [
+   "IMPAIRED_DRUNK"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O02",
+  "cands_include_answer": false
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 10.26,
+  "prompt_tokens": 419,
+  "output_tokens": 101,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [
+   "SAFETY_NO_CHILD_RESTRAINT"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O03",
+  "cands_include_answer": false
+ },
+ {
+  "variant": "B_schema",
+  "secs": 8.81,
+  "prompt_tokens": 419,
+  "output_tokens": 112,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 0,
+  "codes": [
+   "SAFETY_NO_CHILD_RESTRAINT"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O03",
+  "cands_include_answer": false
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 11.46,
+  "prompt_tokens": 335,
+  "output_tokens": 118,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 2,
+  "codes": [
+   "SAFETY_NO_CHILD_RESTRAINT",
+   "SAFETY_NO_SEATBELT_DRIVER",
+   "SAFETY_NO_SEATBELT_PASSENGER"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O03",
+  "cands_include_answer": false
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 8.54,
+  "prompt_tokens": 427,
+  "output_tokens": 80,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 1,
+  "codes": [
+   "COMM_NO_BADGE",
+   "SCHOOL_BUS_GPS_CAMERA"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O06",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.4,
+  "prompt_tokens": 427,
+  "output_tokens": 57,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [
+   "COMM_NO_BADGE"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O06",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 10.81,
+  "prompt_tokens": 336,
+  "output_tokens": 108,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 1,
+  "codes": [
+   "COMM_NO_BADGE",
+   "SCHOOL_BUS_GPS_CAMERA"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O06",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 6.66,
+  "prompt_tokens": 405,
+  "output_tokens": 55,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "CYCLIST_DOORING"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O08",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.28,
+  "prompt_tokens": 405,
+  "output_tokens": 55,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "CYCLIST_DOORING"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O08",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 8.64,
+  "prompt_tokens": 330,
+  "output_tokens": 80,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "CYCLIST_DOORING"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O08",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 6.7,
+  "prompt_tokens": 371,
+  "output_tokens": 56,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "EMERG_NO_WAY_TO_AMBULANCE",
+   "EMERG_OBSTRUCT_AMBULANCE"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O09",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.34,
+  "prompt_tokens": 371,
+  "output_tokens": 56,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "EMERG_NO_WAY_TO_AMBULANCE",
+   "EMERG_OBSTRUCT_AMBULANCE"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O09",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 9.4,
+  "prompt_tokens": 274,
+  "output_tokens": 89,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "EMERG_NO_WAY_TO_AMBULANCE",
+   "EMERG_OBSTRUCT_AMBULANCE"
+  ],
+  "correct": true,
+  "fixed": false,
+  "story": "holdout:O09",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.0,
+  "prompt_tokens": 418,
+  "output_tokens": 58,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout:O23",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.55,
+  "prompt_tokens": 418,
+  "output_tokens": 58,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout:O23",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 9.95,
+  "prompt_tokens": 321,
+  "output_tokens": 94,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout:O23",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 5.87,
+  "prompt_tokens": 351,
+  "output_tokens": 56,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_HELMET_RIDER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O24",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.36,
+  "prompt_tokens": 351,
+  "output_tokens": 56,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_HELMET_RIDER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O24",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 7.46,
+  "prompt_tokens": 256,
+  "output_tokens": 63,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_HELMET_RIDER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O24",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 10.18,
+  "prompt_tokens": 423,
+  "output_tokens": 94,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 2,
+  "codes": [
+   "DIST_MOBILE_USE",
+   "SAFETY_NO_SEATBELT_DRIVER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O25",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 7.58,
+  "prompt_tokens": 423,
+  "output_tokens": 94,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 2,
+  "codes": [
+   "DIST_MOBILE_USE",
+   "SAFETY_NO_SEATBELT_DRIVER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O25",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 10.1,
+  "prompt_tokens": 349,
+  "output_tokens": 93,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 2,
+  "codes": [
+   "DIST_MOBILE_USE",
+   "SAFETY_NO_SEATBELT_DRIVER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O25",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 10.11,
+  "prompt_tokens": 514,
+  "output_tokens": 76,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 1,
+  "codes": [
+   "DOC_NO_DL",
+   "SAFETY_NO_SEATBELT_DRIVER",
+   "SAFETY_NO_SEATBELT_PASSENGER"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O27",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "B_schema",
+  "secs": 5.91,
+  "prompt_tokens": 514,
+  "output_tokens": 76,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 1,
+  "codes": [
+   "DOC_NO_DL",
+   "SAFETY_NO_SEATBELT_DRIVER",
+   "SAFETY_NO_SEATBELT_PASSENGER"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O27",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 11.65,
+  "prompt_tokens": 451,
+  "output_tokens": 94,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "DOC_NO_DL",
+   "SAFETY_NO_SEATBELT_DRIVER",
+   "SAFETY_NO_SEATBELT_PASSENGER"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O27",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 4.4,
+  "prompt_tokens": 279,
+  "output_tokens": 50,
+  "valid": true,
+  "error": null,
+  "proposed": 0,
+  "accepted": 0,
+  "codes": [],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O30",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "B_schema",
+  "secs": 3.94,
+  "prompt_tokens": 279,
+  "output_tokens": 49,
+  "valid": true,
+  "error": null,
+  "proposed": 0,
+  "accepted": 0,
+  "codes": [],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O30",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 10.13,
+  "prompt_tokens": 179,
+  "output_tokens": 88,
+  "valid": true,
+  "error": null,
+  "proposed": 0,
+  "accepted": 0,
+  "codes": [],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O30",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.51,
+  "prompt_tokens": 421,
+  "output_tokens": 56,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O41",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.45,
+  "prompt_tokens": 421,
+  "output_tokens": 56,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O41",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 18.97,
+  "prompt_tokens": 326,
+  "output_tokens": 197,
+  "valid": true,
+  "error": null,
+  "proposed": 4,
+  "accepted": 3,
+  "codes": [
+   "SAFETY_NO_CHILD_RESTRAINT",
+   "SAFETY_NO_HELMET_PILLION",
+   "SAFETY_NO_HELMET_RIDER"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O41",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 8.1,
+  "prompt_tokens": 396,
+  "output_tokens": 59,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "COMM_PERMIT_ROUTE_VIOLATION"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O46",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.63,
+  "prompt_tokens": 396,
+  "output_tokens": 59,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "COMM_PERMIT_ROUTE_VIOLATION"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O46",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 16.27,
+  "prompt_tokens": 308,
+  "output_tokens": 146,
+  "valid": true,
+  "error": null,
+  "proposed": 4,
+  "accepted": 1,
+  "codes": [
+   "COMM_PERMIT_ROUTE_VIOLATION"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout:O46",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.51,
+  "prompt_tokens": 364,
+  "output_tokens": 55,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "DOC_NO_DL"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O50",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.24,
+  "prompt_tokens": 364,
+  "output_tokens": 55,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "DOC_NO_DL"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O50",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 10.08,
+  "prompt_tokens": 264,
+  "output_tokens": 82,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "DOC_NO_DL"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout:O50",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.28,
+  "prompt_tokens": 402,
+  "output_tokens": 51,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "PARK_NO_PARKING"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout2:N03",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "B_schema",
+  "secs": 3.88,
+  "prompt_tokens": 402,
+  "output_tokens": 51,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "PARK_NO_PARKING"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout2:N03",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 10.6,
+  "prompt_tokens": 303,
+  "output_tokens": 93,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "PARK_DOUBLE_PARKING"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout2:N03",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.77,
+  "prompt_tokens": 447,
+  "output_tokens": 54,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N04",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.29,
+  "prompt_tokens": 447,
+  "output_tokens": 54,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N04",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 10.52,
+  "prompt_tokens": 355,
+  "output_tokens": 88,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N04",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.67,
+  "prompt_tokens": 417,
+  "output_tokens": 52,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N09",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.01,
+  "prompt_tokens": 417,
+  "output_tokens": 52,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N09",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 8.21,
+  "prompt_tokens": 328,
+  "output_tokens": 60,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N09",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 8.01,
+  "prompt_tokens": 386,
+  "output_tokens": 59,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "TOLL_EVASION"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N10",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.65,
+  "prompt_tokens": 386,
+  "output_tokens": 59,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "TOLL_EVASION"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N10",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 9.71,
+  "prompt_tokens": 306,
+  "output_tokens": 80,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "TOLL_EVASION"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N10",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 8.34,
+  "prompt_tokens": 436,
+  "output_tokens": 63,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N11",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.9,
+  "prompt_tokens": 436,
+  "output_tokens": 63,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N11",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 10.07,
+  "prompt_tokens": 345,
+  "output_tokens": 84,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N11",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.71,
+  "prompt_tokens": 385,
+  "output_tokens": 58,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "DIR_BUS_TAXI_LANE"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N18",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.34,
+  "prompt_tokens": 385,
+  "output_tokens": 58,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "DIR_BUS_TAXI_LANE"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N18",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 9.49,
+  "prompt_tokens": 301,
+  "output_tokens": 81,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "DIR_BUS_TAXI_LANE"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N18",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.8,
+  "prompt_tokens": 399,
+  "output_tokens": 58,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "HWY_LANE_INDICATOR"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N19",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.5,
+  "prompt_tokens": 399,
+  "output_tokens": 58,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "HWY_LANE_INDICATOR"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N19",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 8.34,
+  "prompt_tokens": 302,
+  "output_tokens": 66,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "HWY_LANE_INDICATOR"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N19",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 8.19,
+  "prompt_tokens": 415,
+  "output_tokens": 64,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "HWY_MIN_SPEED_VIOLATION"
+  ],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N20",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.92,
+  "prompt_tokens": 415,
+  "output_tokens": 64,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "HWY_MIN_SPEED_VIOLATION"
+  ],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N20",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 11.23,
+  "prompt_tokens": 330,
+  "output_tokens": 103,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 1,
+  "codes": [
+   "DIR_LANE_DISCIPLINE"
+  ],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N20",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.79,
+  "prompt_tokens": 397,
+  "output_tokens": 59,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SPEED_GOVERNOR_TAMPER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N22",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.52,
+  "prompt_tokens": 397,
+  "output_tokens": 59,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SPEED_GOVERNOR_TAMPER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N22",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 9.64,
+  "prompt_tokens": 308,
+  "output_tokens": 82,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SPEED_GOVERNOR_TAMPER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N22",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 6.35,
+  "prompt_tokens": 352,
+  "output_tokens": 57,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_HELMET_RIDER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N27",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.51,
+  "prompt_tokens": 352,
+  "output_tokens": 57,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_HELMET_RIDER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N27",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 8.1,
+  "prompt_tokens": 257,
+  "output_tokens": 64,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_HELMET_RIDER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N27",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.87,
+  "prompt_tokens": 412,
+  "output_tokens": 62,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_SEATBELT_DRIVER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N28",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.91,
+  "prompt_tokens": 412,
+  "output_tokens": 62,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_SEATBELT_DRIVER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N28",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 9.94,
+  "prompt_tokens": 337,
+  "output_tokens": 86,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_SEATBELT_DRIVER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N28",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.99,
+  "prompt_tokens": 419,
+  "output_tokens": 61,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_HELMET_RIDER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N29",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.81,
+  "prompt_tokens": 419,
+  "output_tokens": 61,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_HELMET_RIDER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N29",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 8.52,
+  "prompt_tokens": 328,
+  "output_tokens": 69,
+  "valid": true,
+  "error": null,
+  "proposed": 1,
+  "accepted": 1,
+  "codes": [
+   "SAFETY_NO_HELMET_RIDER"
+  ],
+  "correct": true,
+  "fixed": true,
+  "story": "holdout2:N29",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 8.94,
+  "prompt_tokens": 324,
+  "output_tokens": 91,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N31",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "B_schema",
+  "secs": 7.01,
+  "prompt_tokens": 324,
+  "output_tokens": 91,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N31",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 8.81,
+  "prompt_tokens": 224,
+  "output_tokens": 88,
+  "valid": true,
+  "error": null,
+  "proposed": 2,
+  "accepted": 0,
+  "codes": [],
+  "correct": false,
+  "fixed": false,
+  "story": "holdout2:N31",
+  "cands_include_answer": true
+ },
+ {
+  "variant": "A_free_json",
+  "secs": 7.24,
+  "prompt_tokens": 397,
+  "output_tokens": 52,
+  "valid": true,
+  "error": null,
+  "proposed": 0,
+  "accepted": 0,
+  "codes": [],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout2:N46",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "B_schema",
+  "secs": 4.03,
+  "prompt_tokens": 397,
+  "output_tokens": 52,
+  "valid": true,
+  "error": null,
+  "proposed": 0,
+  "accepted": 0,
+  "codes": [],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout2:N46",
+  "cands_include_answer": null
+ },
+ {
+  "variant": "C_compact_schema",
+  "secs": 16.82,
+  "prompt_tokens": 314,
+  "output_tokens": 171,
+  "valid": true,
+  "error": null,
+  "proposed": 4,
+  "accepted": 3,
+  "codes": [
+   "DANGER_ROAD_RAGE",
+   "DANGER_STUNT_WHEELIE",
+   "MOD_LASER_JAMMER"
+  ],
+  "correct": null,
+  "fixed": null,
+  "story": "holdout2:N46",
+  "cands_include_answer": null
+ }
+]

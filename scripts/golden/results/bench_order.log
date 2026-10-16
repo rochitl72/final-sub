@@ -1,0 +1,30 @@
+[graph_engine] Loading drivelegal.db …
+[graph_engine] Loaded v3.0 — 2413 nodes  4731 edges  782 districts  536 cities
+O02 B_first 8.54
+O02 A_second 3.96
+O03 A_first 10.96
+O03 B_second 8.7
+O06 B_first 4.41
+O06 A_second 4.41
+O08 A_first 4.26
+O08 B_second 4.24
+O09 B_first 7.45
+O09 A_second 4.36
+O23 A_first 7.7
+O23 B_second 4.39
+O24 B_first 6.23
+O24 A_second 4.27
+O25 A_first 10.46
+O25 B_second 7.15
+O27 B_first 5.95
+O27 A_second 6.05
+O30 A_first 4.49
+O30 B_second 3.89
+O41 B_first 7.54
+O41 A_second 4.35
+O46 A_first 7.76
+O46 B_second 4.47
+RESULT B_first n 6 median 6.8 mean 6.7
+RESULT A_second n 6 median 4.4 mean 4.6
+RESULT A_first n 6 median 7.7 mean 7.6
+RESULT B_second n 6 median 4.4 mean 5.5

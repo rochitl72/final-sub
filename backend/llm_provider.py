@@ -187,7 +187,10 @@ def last_stats() -> Dict[str, object]:
 
 
 def ollama_chat(messages: List[dict], *, max_tokens: int = 600, temperature: float = 0.3,
-                json_mode: bool = False, purpose: str = "chat", timeout: Optional[float] = None) -> str:
+                json_mode: bool = False, purpose: str = "chat", timeout: Optional[float] = None,
+                schema: Optional[dict] = None) -> str:
+    """schema: a JSON schema — Ollama's constrained decoding then guarantees the output's
+    shape and enum values (v4: type-safe slot filling)."""
     _breaker_check()
     base = ollama_base()
     if not base:
@@ -210,7 +213,9 @@ def ollama_chat(messages: List[dict], *, max_tokens: int = 600, temperature: flo
         system, prompt = _render(messages)
         payload["system"], payload["prompt"] = system, prompt
         url = f"{base}/api/generate"
-    if json_mode:
+    if schema:
+        payload["format"] = schema
+    elif json_mode:
         payload["format"] = "json"
     if _is_thinking_model(model):
         payload["think"] = (think_env if think_env in ("low", "medium", "high")

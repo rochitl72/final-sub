@@ -524,9 +524,25 @@ def extract_gaps(text: str, rules: dict, call=None) -> Optional[dict]:
     user = (f"STORY:\n{text.strip()[:1200]}\n\nPEOPLE:\n{plines or '(none)'}\n\nCLAUSES NOT EXPLAINED:\n"
             + ("\n".join(f"- {g}" for g in gaps) or "- (who did what is unclear)")
             + f"\n\nCANDIDATE codes:\n{cand_lines}\n\nJSON only.")
+    ids = [a["id"] for a in people]
+    schema = {"type": "object", "required": ["add", "new_people"], "properties": {
+        "add": {"type": "array", "maxItems": 4, "items": {"type": "object", "required": ["person", "offences", "evidence"],
+                "properties": {"person": {"type": "string", "enum": ids + ["NEW"]},
+                               "offences": {"type": "array", "maxItems": 2, "items": {"type": "string", "enum": cands}},
+                               "evidence": {"type": "string", "maxLength": 120}}}},
+        "new_people": {"type": "array", "maxItems": 2, "items": {"type": "object", "required": ["label", "relation"],
+                       "properties": {"label": {"type": "string", "maxLength": 30},
+                                      "relation": {"type": "string", "enum": ["friend", "brother", "sister", "son", "daughter",
+                                                   "cousin", "uncle", "father", "mother", "wife", "husband", "other"]}}}}}}
     try:
-        raw = call([{"role": "system", "content": _GAP_SYSTEM}, {"role": "user", "content": user}],
-                   max_tokens=300, temperature=0.0, json_mode=True, reasoning=False)
+        import llm_provider
+        if call is llm_chatbot._call_groq and llm_provider.provider() == "ollama":
+            # v4: schema-constrained decoding — only these people and candidate codes can come back
+            raw = llm_provider.ollama_chat([{"role": "system", "content": _GAP_SYSTEM}, {"role": "user", "content": user}],
+                                           max_tokens=300, temperature=0.0, purpose="extract", schema=schema)
+        else:
+            raw = call([{"role": "system", "content": _GAP_SYSTEM}, {"role": "user", "content": user}],
+                       max_tokens=300, temperature=0.0, json_mode=True, reasoning=False)
         data = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
     except Exception as exc:
         log.info("gap extraction unavailable: %s", exc)
