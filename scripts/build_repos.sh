@@ -326,7 +326,7 @@ mkdir -p $R/dep-be/config
 cat > $R/dep-be/config/db.config <<'EOF'
 # ===== CURRENT SERVER SPACE (rochit's container) — committed, contains NO password =====
 # Loaded after config/db.config.local; real environment variables win over both.
-# Put the real URL in config/db.config.local (git-ignored):
+# Unset DATABASE_URL = SQLite file data/portal.db (local demo). For Postgres put the real URL in config/db.config.local (git-ignored):
 #   DATABASE_URL=postgresql://data_audit_user:URL_ENCODED_PASSWORD@127.0.0.1:5432/data_audit_portal
 GOV_PORTAL_CORS_ORIGINS=*
 EOF
@@ -364,6 +364,7 @@ It never writes to the audited law graph: `reference/drivelegal_source.db` is a 
     python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
     cp .env.example .env     # or use config/db.config.local
     uvicorn app.main:app --host 0.0.0.0 --port 8004
+Storage: **SQLite file `data/portal.db` when `DATABASE_URL` is unset** (local demo); **Postgres when `DATABASE_URL=postgresql://...`** (deployment).
 Tables are created and seeded (review queue + demo accounts, password `ChangeMe123!`) on first start — **change or delete the demo accounts before any real use**.
 
 ## Database config

@@ -37,8 +37,11 @@ import csv
 import hashlib
 import secrets
 import sqlite3
-import psycopg2
-import psycopg2.extras
+try:
+    import psycopg2
+    import psycopg2.extras
+except ImportError:      # SQLite-only installs (local demo) don't need it
+    psycopg2 = None
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -55,7 +58,14 @@ LEDGER_JSON = BASE_DIR / "reference" / "ledger.json"
 
 # Falls back to a local throwaway Postgres only if nothing is configured --
 # real use always sets DATABASE_URL (see gov-portal/backend/.env.example).
-DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://postgres:testpass@127.0.0.1:5432/data_audit_portal_test")
+# DATABASE_URL=postgresql://...  -> Postgres (production / server team).
+# unset or sqlite:///path.db     -> SQLite file (local demo; default data/portal.db next to this backend).
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+USE_PG = DATABASE_URL.lower().startswith(("postgres://", "postgresql://"))
+if DATABASE_URL.lower().startswith("sqlite:///"):
+    SQLITE_PATH = Path(DATABASE_URL[len("sqlite:///"):]).expanduser()
+else:
+    SQLITE_PATH = BASE_DIR / "data" / "portal.db"
 
 
 class Row(dict):
@@ -152,9 +162,43 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def get_portal_conn() -> PGConnection:
-    raw = psycopg2.connect(DATABASE_URL)
-    return PGConnection(raw)
+class SQLiteConnection:
+    """Same surface as PGConnection, over a SQLite file (rows support row["col"] and row[0])."""
+
+    def __init__(self, raw):
+        self._raw = raw
+
+    def execute(self, sql, params=()):
+        cur = self._raw.execute(sql, tuple(params))
+        return _CursorWrapper(cur)
+
+    def executemany(self, sql, seq_of_params):
+        return self._raw.executemany(sql, seq_of_params)
+
+    def executescript(self, sql):
+        sql = sql.replace("SERIAL PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT")
+        self._raw.executescript(sql)
+
+    def commit(self):
+        self._raw.commit()
+
+    def rollback(self):
+        self._raw.rollback()
+
+    def close(self):
+        self._raw.close()
+
+
+def get_portal_conn():
+    if USE_PG:
+        if psycopg2 is None:
+            raise RuntimeError("DATABASE_URL is Postgres but psycopg2 is not installed")
+        return PGConnection(psycopg2.connect(DATABASE_URL))
+    SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    raw = sqlite3.connect(str(SQLITE_PATH), timeout=15, check_same_thread=False)
+    raw.execute("PRAGMA foreign_keys=ON")
+    raw.execute("PRAGMA journal_mode=WAL")
+    return SQLiteConnection(raw)
 
 
 def get_reference_conn() -> sqlite3.Connection:
@@ -304,7 +348,8 @@ def init_db(seed_demo_users: bool = True) -> dict:
     Idempotent: safe to call on every app startup."""
     conn = get_portal_conn()
     pre_existing = conn.execute(
-        "SELECT 1 FROM information_schema.tables WHERE table_name = 'users'"
+        "SELECT 1 FROM information_schema.tables WHERE table_name = 'users'" if USE_PG
+        else "SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'"
     ).fetchone()
     fresh = pre_existing is None
     conn.executescript(SCHEMA)

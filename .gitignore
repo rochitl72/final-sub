@@ -38,3 +38,6 @@ backend/data/.session_secret
 
 # generated deploy repos (own git history)
 repos/
+
+# portal local SQLite store
+gov-portal/backend/data/

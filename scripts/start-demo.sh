@@ -2,7 +2,7 @@
 # One command to bring the whole demo up on this Mac. Fails loudly, naming the single thing that is wrong.
 #   bash scripts/start-demo.sh          start everything
 #   bash scripts/start-demo.sh stop     stop what this script started
-# Needs: .env (see .env.example), Postgres running if DL_DATABASE_URL is set, ssh access to the org server.
+# Needs: .env (see .env.example) and ssh access to the org server (for the LLM + translator). Storage is local SQLite.
 cd "$(dirname "$0")/.."
 ROOT="$PWD"; RUN="$ROOT/.run"; mkdir -p "$RUN"
 SSH_HOST="${DL_SSH_HOST:-rochit@10.24.6.128}"; SSH_PORT="${DL_SSH_PORT:-2202}"
@@ -28,12 +28,10 @@ up(){ curl -fsS -m 4 "$1" >/dev/null 2>&1; }
 tr_up(){ up http://127.0.0.1:8001/health || up http://127.0.0.1:8001/docs || up http://127.0.0.1:8001/; }
 # curl -f fails on a 404, so the translator is "up" if ANY of its common pages answers
 tr_any(){ for u in /health /docs /; do c=$(curl -s -o /dev/null -m 4 -w "%{http_code}" "http://127.0.0.1:8001$u"); [ "$c" != "000" ] && return 0; done; return 1; }
-pg_fwd_needed(){ case "$DL_DATABASE_URL" in *:5433/*) return 0;; *) return 1;; esac; }
-pg_port_ok(){ ! pg_fwd_needed || (exec 3<>/dev/tcp/127.0.0.1/5433) 2>/dev/null; }
-if ! up http://127.0.0.1:11435/api/tags || ! tr_any || ! pg_port_ok; then
+if ! up http://127.0.0.1:11435/api/tags || ! tr_any; then
   [ -f "$RUN/tunnel.pid" ] && kill "$(cat "$RUN/tunnel.pid")" 2>/dev/null
   ssh -p "$SSH_PORT" -N -f -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
-      -L 11435:$OLLAMA_HOST_IP:11434 -L 8001:localhost:8001 -L 5433:localhost:5432 "$SSH_HOST" \
+      -L 11435:$OLLAMA_HOST_IP:11434 -L 8001:localhost:8001 "$SSH_HOST" \
     || die "ssh tunnel failed — are you on the office network/VPN? ($SSH_HOST:$SSH_PORT)"
   pgrep -f "ssh -p $SSH_PORT -N -f" | head -1 > "$RUN/tunnel.pid"
   sleep 2
@@ -42,14 +40,11 @@ up http://127.0.0.1:11435/api/tags && ok "Ollama via tunnel" || die "Ollama not 
 if tr_any; then ok "Translator via tunnel"
 else printf "  ! translator not answering on :8001 — chat works in English, translation off\n"; fi
 
-# 2b. Postgres (only if configured)
+# 2b. Storage: SQLite files on this Mac unless DL_DATABASE_URL (Postgres) is set
 if [ -n "$DL_DATABASE_URL" ]; then
-  python3 - <<'PY' || die "Postgres not reachable at DL_DATABASE_URL — start it (brew services start postgresql@16) or unset DL_DATABASE_URL to use SQLite"
-import os,sys,psycopg2
-c=psycopg2.connect(os.environ["DL_DATABASE_URL"],connect_timeout=4); c.close()
-PY
-  ok "Postgres reachable"
-else ok "SQLite chat store (DL_DATABASE_URL unset)"; fi
+  python3 -c "import os,psycopg2;psycopg2.connect(os.environ['DL_DATABASE_URL'],connect_timeout=4).close()" 2>/dev/null \
+    && ok "Postgres reachable" || printf "  ! Postgres not reachable — chats will use the local SQLite fallback\n"
+else ok "chat storage: SQLite (backend/data)"; fi
 
 # 3. Chatbot backend (serves the built PWA at /)
 [ -f apps/pwa/dist/sw.js ] || die "PWA not built — run: (cd apps/pwa && npm install && npm run build)"
@@ -61,7 +56,7 @@ fi
 
 # 4. Data-entry portal (optional: runs when it has a database configured)
 PORTAL_DB="${DL_PORTAL_DATABASE_URL:-}"
-if [ -d gov-portal/backend ] && { [ -n "$PORTAL_DB" ] || [ -f gov-portal/backend/config/db.config.local ] || [ -f gov-portal/backend/.env ]; }; then
+if [ -d gov-portal/backend ]; then
   if [ ! -f gov-portal/frontend/dist/index.html ] || [ "$REBUILD_PORTAL" = 1 ]; then
     (cd gov-portal/frontend && VITE_SHOW_DEMO_ACCOUNTS="${PORTAL_SHOW_DEMO:-false}" npm run build >/dev/null 2>&1) && ok "Portal UI built" || printf "  ! portal UI build failed (cd gov-portal/frontend && npm install && npm run build)\n"
   fi

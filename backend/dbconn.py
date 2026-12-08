@@ -200,9 +200,36 @@ class PGConnection:
 
     row_factory = None  # accepted and ignored: rows are always `Row`
 
-    def __init__(self):
+    def __init__(self, path: Any = None):
         self._raw = None
+        self._path = path          # the SQLite file used if Postgres goes away mid-run
+        self._sqlite = None        # set while failed over
         self._checkout()
+
+    def _failover(self, exc: Exception):
+        """Postgres vanished (tunnel/DB down): serve this connection from the local SQLite store until it returns."""
+        if os.environ.get("DL_DB_STRICT") == "1" or self._path is None:
+            raise exc
+        _fb["down_until"] = time.time() + 10
+        if not _fb["warned"]:
+            logging.getLogger("dbconn").warning(
+                "Postgres lost mid-run (%s) - serving chats from local SQLite until it returns.", str(exc).strip().splitlines()[0][:120])
+            _fb["warned"] = True
+        import sqlite3
+        self._sqlite = _sqlite_with_schema(self._path, check_same_thread=False, isolation_level=None)
+        self._sqlite.row_factory = sqlite3.Row
+
+    def _maybe_recover(self):
+        if self._sqlite is not None and _pg_reachable():
+            try:
+                self._sqlite.close()
+            except Exception:
+                pass
+            self._sqlite = None
+            try:
+                self._checkout()
+            except Exception as exc:
+                self._failover(exc)
 
     def _checkout(self):
         self._raw = _get_pool().getconn()
@@ -226,6 +253,17 @@ class PGConnection:
                 self._checkout()
 
     def execute(self, sql: str, params=()):
+        import psycopg2
+        self._maybe_recover()
+        if self._sqlite is not None:
+            return self._sqlite.execute(sql, params)
+        try:
+            return self._execute_pg(sql, params)
+        except (psycopg2.OperationalError, psycopg2.InterfaceError) as exc:
+            self._failover(exc)
+            return self._sqlite.execute(sql, params)
+
+    def _execute_pg(self, sql: str, params=()):
         stripped = sql.strip()
         if stripped.upper().startswith("PRAGMA"):
             m = re.match(r"PRAGMA\s+table_info\((\w+)\)", stripped, re.I)
@@ -248,8 +286,16 @@ class PGConnection:
         return _Cursor(cur, lastrowid)
 
     def executescript(self, script: str):
+        import psycopg2
+        self._maybe_recover()
+        if self._sqlite is not None:
+            return self._sqlite.executescript(script)
         translated = _ddl(script)
-        self._run(translated, None)
+        try:
+            self._run(translated, None)
+        except (psycopg2.OperationalError, psycopg2.InterfaceError) as exc:
+            self._failover(exc)
+            return self._sqlite.executescript(script)
         return _EmptyCursor()
 
     def commit(self):  # autocommit
@@ -320,7 +366,7 @@ def connect(path: Any, **sqlite_kwargs):
     if using_postgres() and p.name == LIVE_DB_NAME:
         if os.environ.get("DL_DB_STRICT") == "1" or _pg_reachable():
             try:
-                return PGConnection()
+                return PGConnection(path)
             except Exception:
                 if os.environ.get("DL_DB_STRICT") == "1":
                     raise
