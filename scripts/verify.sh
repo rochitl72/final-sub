@@ -10,7 +10,6 @@ python3 backend/tests/test_v3_2_smoke.py
 
 echo "▶ Device auth tests…"
 python3 backend/tests/test_device_auth.py
-python3 backend/tests/test_sarvam_tts.py
 
 echo "▶ v3.3 regression + structured-output tests…"
 python3 backend/tests/test_bugfixes_v33.py
@@ -35,8 +34,16 @@ echo "▶ Multi-turn conversation suite (rules, core checks must pass)…"
 env -u OLLAMA_URL -u LLM_PROVIDER python3 scripts/conversation_suite.py --strict 2>&1 | grep -E "FAIL|^core" | tail -12
 
 echo "▶ Golden multi-turn suite (adversarial audit probes, rules engine — all must pass)…"
-python3 scripts/golden/run_golden.py --min 43 | tail -1
-python3 scripts/golden/run_golden.py --cases holdout --min 49 | tail -1   # hold-out 1 (now used for fixes)
+# --max-seconds is a latency regression gate: the rules path is deterministic Python with
+# zero network calls, so a run that suddenly takes much longer than its current ~2s baseline
+# means something (an accidental LLM call, an N+1 DB query, etc.) regressed on the hot path.
+python3 scripts/golden/run_golden.py --min 43 --max-seconds 10 | tail -3
+python3 scripts/golden/run_golden.py --cases holdout --min 49 --max-seconds 10 | tail -3   # hold-out 1 (now used for fixes)
+# Token/p95-latency regression gates exist (run_golden.py --ai --max-mean-prompt-tokens N
+# --max-p95-secs N) but are NOT run here by default: they need a live Ollama server and real
+# network calls, which this offline/no-network verify.sh deliberately avoids. Run manually
+# before/after any change that touches the LLM path, e.g.:
+#   python3 scripts/golden/run_golden.py --cases holdout5 --ai --max-mean-prompt-tokens 400 --max-p95-secs 15
 
 echo "▶ SQLite persistence selftest…"
 python3 backend/persistence.py selftest

@@ -341,7 +341,7 @@ class Reasoner:
         if role == "guardian":
             if doer and (doer.get("age") or 99) < 18 or (doer and doer.get("relation") in _MINOR_KIN):
                 me = self._self()
-                if doer.get("relation") in _MINOR_KIN and me:
+                if doer.get("relation") in _MINOR_KIN and me and not str(doer.get("ref", "")).startswith("kin:"):
                     return me, True
                 g = next((a for a in self.actors.values() if "guardian" in a.get("roles", [])
                           or a.get("relation") in ("parent", "father", "dad", "mother", "mom")), None)
@@ -411,6 +411,8 @@ class Reasoner:
             age = a.get("age")
             if age is None or age >= 18 or f["role"] not in _DRIVE_ROLES:
                 continue
+            if f.get("doer") and f["doer"] != f["actor"]:
+                continue          # the juvenile is only the rider "who may answer" for someone else's lapse (e.g. a pillion's helmet)
             f["juvenile"] = True
             if (f.get("section") or self.kb.violation(f["code"]).get("mv_section") or "").upper().startswith("BNS"):
                 continue      # s.199A covers MV Act offences; criminal law goes to the Juvenile Justice Board

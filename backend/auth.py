@@ -21,6 +21,11 @@ import logging
 import os
 import re
 import sqlite3
+
+try:
+    import dbconn
+except ImportError:  # imported as a package
+    from . import dbconn
 import threading
 import time
 import uuid as _uuid
@@ -39,7 +44,8 @@ log = logging.getLogger("drivelegal.auth")
 # environment a hardcoded secret means anyone can forge a 30-day JWT for any
 # user_id and read another device's chat history.
 _DEFAULT_SECRET = "drivelegal-dev-secret-change-me-in-production"   # never used to sign: kept only to refuse it
-_SECRET_FILE = Path(__file__).resolve().parent / "data" / ".session_secret"
+from config.db import DATA_DIR as _CFG_DATA
+_SECRET_FILE = _CFG_DATA / ".session_secret"
 
 
 def _load_secret() -> str:
@@ -82,7 +88,7 @@ _DEVICE_ID_RE = re.compile(
 # ── DB setup (piggybacks on the same chats.db) ────────────────────────────────
 
 _HERE   = Path(__file__).parent
-_DB_DIR = _HERE / "data"
+from config.db import DATA_DIR as _DB_DIR
 _DB_DIR.mkdir(parents=True, exist_ok=True)
 _DB_PATH = _DB_DIR / "chats.db"
 
@@ -103,7 +109,7 @@ _db_lock = threading.Lock()
 
 
 def _get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(_DB_PATH), check_same_thread=False, isolation_level=None)
+    conn = dbconn.connect(_DB_PATH, check_same_thread=False, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
@@ -151,9 +157,9 @@ def _init_db() -> None:
     if "user_id" not in sess_cols:
         try:
             conn.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
-        except sqlite3.OperationalError as exc:
+        except Exception as exc:
             # Idempotent: another connection may have added it concurrently.
-            if "duplicate column" not in str(exc).lower():
+            if "duplicate column" not in str(exc).lower() and "already exists" not in str(exc).lower():
                 raise
     conn.close()
 

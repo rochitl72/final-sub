@@ -38,7 +38,7 @@ export function ScenarioCards({ scenario }: { scenario: Scenario }) {
               const sub = [o.section, o.imprisonment ? `jail: ${o.imprisonment}` : '', o.compoundable === false ? 'goes to court' : '', o.licence_action || '']
                 .filter(Boolean).join(' · ');
               return (
-                <div key={o.code + j} className={cx('flex justify-between gap-3 py-2', j > 0 && 'border-t border-white/[0.07]')}>
+                <div key={o.code + j} className={cx('flex justify-between gap-3 py-2', j > 0 && 'border-t border-navy-border/60')}>
                   <div className="min-w-0">
                     <div className="text-[13.5px] text-white">{o.name}</div>
                     <div className="mt-1 flex flex-wrap gap-1.5">

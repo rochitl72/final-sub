@@ -72,6 +72,9 @@ class Catalogs:
         self._vehicles = self._build_vehicle_segments()
         self._roads   = self._build_road_buckets()
         self._vcats   = self._build_violation_categories()
+        self._violations     = self._build_violations()
+        self._vehicle_classes = self._build_vehicle_classes()
+        self._facts           = self._build_facts()
 
     # ── Builders ─────────────────────────────────────────────────────────────
 
@@ -130,6 +133,69 @@ class Catalogs:
         out.sort(key=lambda g: g["label"])
         return out
 
+    def _build_violations(self) -> List[dict]:
+        """Full violation catalogue (all 131 violations with their aliases) for
+        a searchable OffencePicker — don't trust the UI's old keyword-scoring
+        resolver for this; this is the same data the graph already carries."""
+        out = []
+        for nid, node in self._eng.nodes.items():
+            if not nid.startswith("vio:"):
+                continue
+            gid = node.get("grp")
+            out.append({
+                "code":                  node.get("code"),
+                "name":                  node.get("name"),
+                "group":                 gid,
+                "group_label":           _GROUP_LABELS.get(gid, _humanise(gid)) if gid else None,
+                "severity":              node.get("severity"),
+                "aliases":               node.get("keywords", []),
+                "vehicle_applicability": node.get("vehicle_applicability", ["ALL"]),
+                "section_status":        node.get("section_status"),
+            })
+        out.sort(key=lambda v: (v["group_label"] or "", v["name"] or ""))
+        return out
+
+    def _build_vehicle_classes(self) -> List[dict]:
+        """All 26 vehicle_class rows (full detail), for a chip-based VehiclePicker.
+        Distinct from vehicle_segments(), which collapses these into 5
+        product-friendly buckets for the older slot-filling UI."""
+        out = []
+        for nid, node in self._eng.nodes.items():
+            if not nid.startswith("veh:"):
+                continue
+            out.append({
+                "code":            node.get("code"),
+                "name":            node.get("name"),
+                "segment":         node.get("segment"),
+                "subtype":         node.get("subtype"),
+                "fine_class":      node.get("fine_class"),
+                "dl_class":        node.get("dl_class"),
+                "aliases":         node.get("aliases", []),
+                "use":             node.get("use"),
+                "permit_required": node.get("permit_required"),
+                "min_age_years":   node.get("min_age_years"),
+                "engine_cc_max":   node.get("engine_cc_max"),
+                "gvw_kg_max":      node.get("gvw_kg_max"),
+            })
+        out.sort(key=lambda v: (v["segment"] or "", v["name"] or ""))
+        return out
+
+    def _build_facts(self) -> List[dict]:
+        """The 12 generic scenario-level facts (actor.age, actor.licence, ...)
+        for FactChips — sourced from `eng.law['facts']`, which is already
+        populated from the `fact` table by legal_db.export_law()."""
+        out = []
+        for name, body in (self._eng.law.get("facts") or {}).items():
+            out.append({
+                "name":     name,
+                "type":     body.get("type"),
+                "values":   body.get("values"),
+                "question": body.get("question"),
+                "chips":    body.get("chips"),
+            })
+        out.sort(key=lambda f: f["name"])
+        return out
+
     # ── Public surface ───────────────────────────────────────────────────────
 
     def states(self) -> List[dict]:
@@ -146,6 +212,15 @@ class Catalogs:
 
     def violation_categories(self) -> List[dict]:
         return self._vcats
+
+    def violations(self) -> List[dict]:
+        return self._violations
+
+    def vehicle_classes(self) -> List[dict]:
+        return self._vehicle_classes
+
+    def facts(self) -> List[dict]:
+        return self._facts
 
 
 _singleton: Optional[Catalogs] = None

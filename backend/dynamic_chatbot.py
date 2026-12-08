@@ -138,7 +138,7 @@ _INTENT_PATTERNS: list = [
         re.compile(r"\b(rc|registration certificate)\b", re.I),
         re.compile(r"\b(puc|pollution|emission certificate)\b", re.I),
         re.compile(r"\binsurance\b", re.I),
-        re.compile(r"\b(renew|renewal of)\s+(dl|driving licen[cs]e|licence|license)\b", re.I),
+        re.compile(r"\b(renew|renewal of|renewing)\s+(my |the |a |your )?(dl|driving licen[cs]e|licence|license|rc|registration|insurance|puc)\b", re.I),
         re.compile(r"\b(documents? (do|i) need|paperwork|do i need)\b", re.I),
         re.compile(r"\bfitness certificate\b", re.I),
     ]),
@@ -168,11 +168,16 @@ def classify_intent(text: str) -> str:
     t = (text or "").strip()
     if not t:
         return "general_law"
+    # Score, don't short-circuit: every pattern that hits votes with the length of what it matched
+    # (a multi-word phrase outranks a bare noun), so one stray word can't hijack a sentence. Ties keep
+    # the list order, which is the old first-match-wins behaviour.
+    best, best_score = "general_law", 0
     for intent, patterns in _INTENT_PATTERNS:
         for p in patterns:
-            if p.search(t):
-                return intent
-    return "general_law"
+            m = p.search(t)
+            if m and len(m.group(0)) > best_score:
+                best, best_score = intent, len(m.group(0))
+    return best
 
 
 # ── Hard-coded fallbacks (always available even if graph is incomplete) ─────
@@ -1235,11 +1240,15 @@ def _build_narrate_system_prompt(
         [session["vehicle_fine_class"]]
         if session.get("vehicle_fine_class") else None
     )
-    subgraph = eng.subgraph_for_llm(
+    # Go through the LRU-cached wrapper (keyed on bucket/state/city/vehicle/limit)
+    # instead of calling subgraph_for_llm directly — repeat turns in the same
+    # jurisdiction/vehicle context reuse the same assembled text instead of
+    # rebuilding it (and re-paying its token cost) on every single turn.
+    subgraph = eng.subgraph_text(
         bucket_for_subgraph,
         session.get("state_code"),
         session.get("city_code"),
-        veh_codes,
+        veh_codes[0] if veh_codes else None,
         limit=12,
     )
 
@@ -1345,18 +1354,18 @@ def _call_narrate_llm(
 ) -> str:
     """Hybrid narrate-phase handler.
 
-    1. Try Groq API (fast, ~500ms).
+    1. Try the Ollama LLM.
     2. On ANY network / connectivity failure → fall back to offline_engine
        instantly.  Context is preserved because _session_ref is passed.
 
     Returns the raw assistant string with trailing <<SLOTS ...>> protocol.
     Tests can monkey-patch this function to skip the network call.
     """
-    from llm_chatbot import GroqOfflineError, call_groq_narrate
+    from llm_chatbot import LLMOfflineError, call_narrate
 
-    # ── Online path: Groq ────────────────────────────────────────────────────
+    # ── Online path: Ollama ────────────────────────────────────────────────────
     try:
-        raw = call_groq_narrate(
+        raw = call_narrate(
             system_prompt,
             history,
             user_text,
@@ -1364,14 +1373,14 @@ def _call_narrate_llm(
             max_tokens  = NARRATE_GEN_OPTIONS.get("num_predict", 280),
             reasoning   = True,     # only unmatched / open questions reach here
         )
-        log.debug("narrate: Groq OK (%d chars)", len(raw))
+        log.debug("narrate: LLM OK (%d chars)", len(raw))
         return raw
 
-    except GroqOfflineError as exc:
-        log.info("narrate: Groq offline (%s) — using offline_engine", exc)
+    except LLMOfflineError as exc:
+        log.info("narrate: LLM offline (%s) — using offline_engine", exc)
 
     except Exception as exc:
-        log.warning("narrate: unexpected Groq error (%s) — using offline_engine", exc)
+        log.warning("narrate: unexpected LLM error (%s) — using offline_engine", exc)
 
     # ── Offline fallback: rule-based engine ──────────────────────────────────
     try:
@@ -1720,7 +1729,7 @@ def _llm_lead(session: dict, text: str, vcode: str) -> str:
     if _INJECTION.search(text) or _OFFTOPIC_ASK.search(text) or _PREMISE.search(text):
         return ""
     try:
-        from llm_chatbot import call_groq_narrate
+        from llm_chatbot import call_narrate
         import nlu
         name = (get_graph_engine().get_violation(vcode) or {}).get("name", vcode)
         hinglish = len({m.lower() for m in _HINGLISH_RE.findall(text)}) >= _HINGLISH_MIN
@@ -1732,7 +1741,7 @@ def _llm_lead(session: dict, text: str, vcode: str) -> str:
             "tips (an official tip follows separately), do NOT mention money, fines, rupees, "
             "sections, laws or penalties, and do NOT ask questions. No markdown."
         )
-        raw = call_groq_narrate(system, [], text, temperature=0.4, max_tokens=60)
+        raw = call_narrate(system, [], text, temperature=0.4, max_tokens=60)
         raw = _PROTOCOL_LINE_RE.sub("", raw or "")
         return nlu.sanitize_lead(raw, max_sentences=1)
     except Exception as exc:          # offline / rate-limited / anything
@@ -2201,7 +2210,7 @@ def extract_and_reply(
     # ── Fast path: violation certain + location + vehicle → grounded answer ──
     # The fine lookup doesn't depend on road type, so don't wait for it. The
     # LLM (cloud mode) only adds a short fact-free lead; facts come from the
-    # graph. Saves ~2k tokens per turn on Groq's free tier.
+    # graph. Saves ~2k tokens per turn per turn.
     if (known_violation
             and session.get("state_code")
             and session.get("vehicle_segment")):
@@ -2273,7 +2282,7 @@ def extract_and_reply(
                 "explanation":  explanation,
             }
 
-    # ── Single LLM call (Groq → offline_engine fallback) ─────────────────────
+    # ── Single LLM call (LLM → offline_engine fallback) ─────────────────────
     history = (session.get("messages") or [])[-4:]
     system_prompt = _build_narrate_system_prompt(
         session, known_violation=known_violation

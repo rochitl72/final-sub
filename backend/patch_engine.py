@@ -15,6 +15,11 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+
+try:
+    import dbconn
+except ImportError:  # imported as a package
+    from . import dbconn
 import threading
 import time
 import uuid
@@ -22,7 +27,7 @@ from pathlib import Path
 from typing import List, Optional
 
 _HERE    = Path(__file__).parent
-_DB_DIR  = _HERE / "data"
+from config.db import DATA_DIR as _DB_DIR
 _DB_DIR.mkdir(parents=True, exist_ok=True)
 _DB_PATH = _DB_DIR / "chats.db"
 
@@ -71,7 +76,7 @@ CREATE TABLE IF NOT EXISTS update_log (
 
 
 def _conn() -> sqlite3.Connection:
-    c = sqlite3.connect(str(_DB_PATH), check_same_thread=False)
+    c = dbconn.connect(_DB_PATH, check_same_thread=False)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("PRAGMA foreign_keys=ON")
@@ -120,7 +125,7 @@ def save_patch(
     with _lock:
         c = _conn()
         try:
-            c.execute("""
+            cur = c.execute("""
                 INSERT OR IGNORE INTO data_patches
                   (id, state_code, violation_code, vehicle_class, patch_type,
                    old_fine_first, old_fine_repeat, new_fine_first, new_fine_repeat,
@@ -131,7 +136,7 @@ def save_patch(
                   old_fine_first, old_fine_repeat, new_fine_first, new_fine_repeat,
                   imprisonment_days, effective_date, rule_summary,
                   source_url, source_domain, groq_confidence, now, phash))
-            inserted = c.total_changes > 0
+            inserted = cur.rowcount > 0
             c.commit()
             return inserted
         finally:

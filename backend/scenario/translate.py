@@ -58,7 +58,7 @@ def to_english(text: str) -> Optional[dict]:
             raw = llm_provider.ollama_chat(msgs, max_tokens=120, temperature=0.0, purpose="translate", schema=_SCHEMA)
         else:
             import llm_chatbot
-            raw = llm_chatbot._call_groq(msgs, max_tokens=120, temperature=0.0, json_mode=True, reasoning=False)
+            raw = llm_chatbot._call_llm(msgs, max_tokens=120, temperature=0.0, json_mode=True, reasoning=False)
         data = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
     except Exception as exc:
         log.info("translation unavailable: %s", exc)

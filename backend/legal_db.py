@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = ROOT / "data" / "drivelegal.db"
+from config.db import LAW_DB as DB_PATH
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;

@@ -108,7 +108,7 @@ def use(provider, base=None, model=None, guard=None):
 
 def chat(messages, **kw):
     import llm_chatbot
-    return llm_chatbot._call_groq(messages, **kw)
+    return llm_chatbot._call_llm(messages, **kw)
 
 
 # ── 2. load + latency ────────────────────────────────────────────────────────
@@ -159,7 +159,7 @@ def bench_extraction(n_cases, guard_modes=("strict", "loose"), llm=True):
     gold = [c for c in json.loads(GOLD.read_text(encoding="utf-8"))["cases"]
             if c.get("split") in ("held_out", "held_out2")][:n_cases]
     raw_cache, stats = {}, {"calls": 0, "json_ok": 0, "valid": 0, "errors": 0, "wall": []}
-    orig = llm_chatbot._call_groq
+    orig = llm_chatbot._call_llm
 
     def cached(messages, **kw):
         key = json.dumps(messages, sort_keys=True)
@@ -224,16 +224,15 @@ TR_TEXTS = ["**Rider not wearing helmet** (Section 194D): penalty ₹1,000 first
 
 
 def bench_translation(langs):
-    import llm_chatbot
+    import bhashini_service
     out = {"pass": 0, "total": 0, "p50_s": None, "samples": []}
     walls = []
     for lang in langs:
         for text in TR_TEXTS:
-            llm_chatbot._translate_cache.clear()
             out["total"] += 1
             t = time.time()
             try:
-                tr = llm_chatbot.groq_translate(text, lang)
+                tr = bhashini_service.translate_text_checked(text, lang)["text"]
                 out["pass"] += 1
                 ok = "pass"
             except Exception as exc:
@@ -430,7 +429,7 @@ def main():
             except Exception as exc:
                 rep["models"].append({"model": m, "latency": {"error": f"{type(exc).__name__}: {exc}"}})
             stem.with_suffix(".json").write_text(json.dumps(rep, indent=1, ensure_ascii=False, default=str))
-    if a.compare_groq and os.environ.get("GROQ_CHAT_API_KEY"):
+    if False:
         log("Groq baseline…")
         use("groq")
         rep["groq_baseline"] = bench_extraction(10 if a.quick else 40)

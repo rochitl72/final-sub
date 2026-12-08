@@ -12,6 +12,7 @@ import { useDesktop } from './hooks/useDesktop';
 import { useSessions } from './hooks/useSessions';
 import HomeScreen from './screens/HomeScreen';
 import ChatScreen from './screens/ChatScreen';
+import CaseBuilderScreen from './screens/CaseBuilderScreen';
 import { DesktopWelcome } from './components/DesktopWelcome';
 import { FloatingLogo } from './components/Brand';
 import { ToastHost } from './components/Toast';
@@ -53,6 +54,7 @@ export default function App() {
           <section className="min-w-0 flex-1 bg-navy">
             <Routes>
               <Route path="/chat" element={<ChatRoute />} />
+              <Route path="/build" element={<CaseBuilderScreen />} />
               <Route path="*" element={<Welcome />} />
             </Routes>
           </section>
@@ -61,6 +63,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomeScreen />} />
           <Route path="/chat" element={<ChatRoute />} />
+          <Route path="/build" element={<CaseBuilderScreen />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       )}

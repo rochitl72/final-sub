@@ -2,8 +2,8 @@
  * HomeScreen — chat list + new chat. Full screen on phones; the left sidebar on desktop.
  */
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Calculator, CloudDownload, Plus, RefreshCw, Sparkles } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Calculator, CloudDownload, Hammer, Plus, RefreshCw, Sparkles } from 'lucide-react';
 import type { SessionMode } from '../lib/api';
 import { healthApi } from '../lib/api';
 import { shouldShowBanner } from '../lib/updates';
@@ -15,6 +15,7 @@ import { useDesktop } from '../hooks/useDesktop';
 import { Logo } from '../components/Brand';
 import { SessionCard } from '../components/SessionCard';
 import { UpdateBanner } from '../components/UpdateBanner';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { toast } from '../components/Toast';
 
 function ModeSwitch({ value, onChange }: { value: SessionMode; onChange: (m: SessionMode) => void }) {
@@ -23,7 +24,7 @@ function ModeSwitch({ value, onChange }: { value: SessionMode; onChange: (m: Ses
       <span className={cx('absolute inset-y-[3px] w-[calc(50%-3px)] rounded-xl bg-glow shadow-glow transition-all duration-300', value === 'static' ? 'left-[3px]' : 'left-1/2')} />
       {([['static', 'Calculator', Calculator], ['dynamic', 'AI Chat', Sparkles]] as const).map(([m, label, Icon]) => (
         <button key={m} type="button" role="tab" aria-selected={value === m} onClick={() => onChange(m)}
-          className={cx('relative z-10 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition', value === m ? 'text-white' : 'text-mist-soft hover:text-white')}>
+          className={cx('relative z-10 flex items-center justify-center gap-1.5 py-2.5 text-sm font-semibold transition', value === m ? '!text-white' : 'text-mist-soft hover:text-brand')}>
           <Icon size={15} /> {label}
         </button>
       ))}
@@ -44,6 +45,7 @@ function HealthDot() {
 }
 
 export default function HomeScreen() {
+  const navigate = useNavigate();
   const desktop = useDesktop();
   const [params] = useSearchParams();
   const activeId = params.get('sessionId');
@@ -83,13 +85,14 @@ export default function HomeScreen() {
         <div className="flex min-w-0 items-center gap-2.5">
           <Logo size={40} />
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[22px] font-extrabold tracking-tight text-white">DriveLegal <HealthDot /></div>
+            <div className="flex items-center gap-2 font-display text-[24px] font-bold tracking-tight text-white">DriveLegal <HealthDot /></div>
             <div className="truncate text-xs text-mist-soft">Indian road-law assistant</div>
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <ThemeToggle />
           <button type="button" onClick={() => setBanner(true)} title="Check for law updates"
-            className="inline-flex items-center gap-1 rounded-xl border border-brand/35 bg-[linear-gradient(135deg,#1a3a5c,#1f4878)] px-2.5 py-1.5 text-xs font-semibold text-brand-light hover:brightness-125">
+            className="inline-flex items-center gap-1 rounded-xl border border-brand/35 bg-accent-card px-2.5 py-1.5 text-xs font-semibold text-brand-light hover:brightness-125">
             <CloudDownload size={14} /> Update
           </button>
           <button type="button" onClick={refreshDevice} title={user ? `Guest device · tap to refresh session` : 'Refresh session'} aria-label="Refresh session"
@@ -100,6 +103,17 @@ export default function HomeScreen() {
       </header>
 
       <ModeSwitch value={mode} onChange={setMode} />
+
+      <div className="px-4 pb-3">
+        <button type="button" onClick={() => navigate('/build')}
+          className="flex w-full items-center gap-3 rounded-2xl border border-brand/35 bg-accent-card px-4 py-3.5 text-left shadow-glow transition hover:brightness-110">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gloss text-white"><Hammer size={18} /></span>
+          <span className="min-w-0">
+            <span className="block text-[13.5px] font-bold text-white">Build your case</span>
+            <span className="block text-xs text-mist-soft">Pick the offence, vehicle &amp; place — exact fine, no typing</span>
+          </span>
+        </button>
+      </div>
 
       {desktop && (
         <div className="px-4 pb-3">
@@ -115,9 +129,9 @@ export default function HomeScreen() {
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto pb-28 lg:pb-4">
         {sessions.length === 0 ? (
           <div className="flex h-full animate-rise flex-col items-center justify-center gap-3 p-10 text-center">
-            <Logo size={80} glow />
+            <Logo size={80} vanish />
             <div className="mt-2 text-2xl font-bold text-white">No chats yet</div>
-            <p className="max-w-xs text-[15px] leading-relaxed text-mist-soft">Start a session to calculate a fine, or describe an incident to the AI.</p>
+            <p className="max-w-xs text-[13.5px] leading-relaxed text-mist-soft">Start a session to calculate a fine, or describe an incident to the AI.</p>
             {!desktop && (
               <button type="button" onClick={newChat} className="btn-primary mt-4">
                 <Plus size={18} /> New chat

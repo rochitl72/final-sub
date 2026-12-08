@@ -23,7 +23,8 @@ log = logging.getLogger("drivelegal.scenario")
 
 _EDIT_RE = re.compile(r"\b(actually|what if|wait|correction|sorry,? (he|she|it|i)|no,? (he|she|it|i))\b|"
                       r"^\s*(he|she|they|my \w+) (was|is|had|has|didn'?t|did not|wasn'?t)\b|"
-                      r"\b(no ?one|nobody) (was|got) (hurt|injured)\b|\bthe owner (didn'?t|did not|knew)\b", re.I)
+                      r"\b(no ?one|nobody) (was|got) (hurt|injured)\b|\bthe owner (didn'?t|did not|knew)\b|"
+                      r"\bchange (the |my )?vehicle\b|\bmake (it|that) an?\b|\bit'?s actually an?\b", re.I)
 _LONG_STORY = 18
 
 
@@ -228,10 +229,26 @@ def _apply_edit(scn: dict, text: str) -> bool:
     if re.search(r"\bthe owner (didn'?t|did not) know\b|\bwithout (asking|permission)\b", low):
         facts["owner_permitted"] = False
         changed = True
+    # "change the vehicle to an auto" / "make it a van" / "it's actually a truck": swap
+    # self's vehicle to the named type and let the normal render pipeline re-price it —
+    # no special-casing per offence, the reasoner already prices by vehicle segment.
+    vm = re.search(r"\b(?:change (?:the |my )?vehicle (?:to|into)|make (?:it|that)|it'?s actually)\s+(?:an?\s+)?([a-z][a-z\-]{2,20})\b", low)
+    if vm and me is not None and me.get("vehicle"):
+        new_seg = extract_rules._vehicle_segment(vm.group(1))
+        if new_seg:
+            veh = next((v for v in scn.get("vehicles") or [] if v.get("id") == me["vehicle"]), None)
+            if veh and veh.get("segment") != new_seg:
+                veh["segment"] = new_seg
+                veh["label"] = vm.group(1)
+                changed = True
     return changed
 
 
 _GENERAL_Q = re.compile(r"^\s*(can|is|are|does|do|should|will|would|could|what|how|why|when|who|which|where)\b", re.I)
+# A question clause tucked after scene-setting ("My friend is 18 — can he carry a
+# pillion?") is still a question about the law, not a narrated incident: catch the
+# same leading words when they start a later clause and the sentence ends in "?".
+_GENERAL_Q_MID = re.compile(r"[,;:\u2014\u2013-]\s*(can|is|are|does|do|should|will|would|could|what|how|why|when|who|which|where)\b[^?]*\?\s*$", re.I)
 _FINE_WORDS = re.compile(r"\b(fine|fines|penalty|challan|punishment|how much|kitna)\b", re.I)
 _STORY_MARK = re.compile(r"\b(i was|i got|i drove|i rode|i jumped|i had|i didn'?t|i forgot|caught me|stopped me|"
                          r"my \w+ (was|drove|rode|got|had|took)|we were)\b", re.I)
@@ -239,7 +256,9 @@ _STORY_MARK = re.compile(r"\b(i was|i got|i drove|i rode|i jumped|i had|i didn'?
 
 def _is_general_question(text: str) -> bool:
     """'Can the police check my phone?' is a question about the law, not a story to charge."""
-    return bool(_GENERAL_Q.search(text)) and not _FINE_WORDS.search(text) and not _STORY_MARK.search(text)
+    text = text or ""
+    is_q = bool(_GENERAL_Q.search(text)) or bool(_GENERAL_Q_MID.search(text))
+    return is_q and not _FINE_WORDS.search(text) and not _STORY_MARK.search(text)
 
 
 def _story_result(result: dict, scn: dict) -> bool:
@@ -422,6 +441,49 @@ def maybe_handle(session: dict, text: str) -> Optional[dict]:
         return None
 
 
+def picked_case_turn(session: dict, *, violation_code: str,
+                     vehicle_segment: Optional[str] = None,
+                     vehicle_use: Optional[str] = None) -> Optional[dict]:
+    """Case Builder's pick-based entry point (no narrative text at all): build
+    a minimal scenario straight from the offence + vehicle the citizen picked
+    and hand it to the SAME _render() pipeline every other entry point uses.
+
+    Why this exists: the picker flow only ever asked about 3 hand-coded facts
+    (age / licence / repeat, see driver_context_turn above) because that
+    function bails out when `session["last_user_story"]` is empty — which it
+    always is for a pure pick (no typed story). Calling _render() here, even
+    on a scenario with no narrative text, sets last_user_story as a side
+    effect, so the EXISTING driver_context_turn checklist starts working for
+    picked cases too. It also surfaces the Scenario Engine's own conditional
+    question (planner.pick()) for whatever the picked offence specifically
+    depends on — e.g. "did the driver flee the scene" for a hit-and-run pick,
+    or "was it day or night" for a no-headlights-at-night pick — the same
+    question-and-chip-answer loop (chip_answer_turn) the chat/describe flows
+    already use, instead of a second hand-rolled question list.
+
+    Returns None (silently) for a code the KB doesn't know, or if nothing
+    renders — callers should treat None as "nothing extra to ask", not as an
+    error, and keep showing their own already-computed fine card."""
+    from .kb import get_kb
+    if not violation_code or not get_kb().exists(violation_code):
+        return None
+    actor = {"id": "A1", "label": "You", "relation": "self", "roles": ["driver"], "age": None,
+             "licence": None, "is_victim": False, "vehicle": "V1", "count": 1, "ref": "self"}
+    vehicle = {"id": "V1", "segment": vehicle_segment, "use": vehicle_use, "owner": None,
+               "occupants": None, "label": ""}
+    event = {"id": "E1", "actor": "A1", "vehicle": "V1", "offences": [violation_code], "text": ""}
+    scn = {"source": "picker", "actors": [actor], "vehicles": [vehicle], "events": [event],
+           "facts": {"outcome": None, "fled": None, "collision": False, "speed_over_pct": None,
+                     "zone": None, "time": None, "owner_permitted": None},
+           "asks": [], "text": ""}
+    session["scenario_asked"] = []
+    try:
+        return _render(session, "", scn, lead="", intent="scenario_picked")
+    except Exception:
+        log.exception("picked-case render failed")
+        return None
+
+
 def driver_context_turn(session: dict, *, repeat: bool, minor: bool, no_licence: bool) -> Optional[dict]:
     """The legacy single-offence flow asks a checkbox question (repeat / no
     licence / under 18). When any box is ticked, re-run the whole story through
@@ -473,6 +535,141 @@ def chip_answer_turn(session: dict, chip_ids: list) -> Optional[dict]:
     return maybe_handle(session, labels[-1])
 
 
+# ── Describe-and-review: Case Builder's free-text entry point ──────────────
+# Lets a citizen type/speak their story, see what we understood (who's
+# involved, what vehicle, which offences we detected) and correct it BEFORE
+# we commit to an answer — instead of maybe_handle()'s usual behaviour of
+# extracting and answering in the same turn. The draft lives only in
+# session["_draft_scenario"]/["_draft_text"] until describe_commit() renders
+# it for real via the same _render() every other entry point uses, so
+# FineCard/ScenarioCards downstream need no changes at all.
+
+def _describe_summary(scn: dict) -> dict:
+    """Translate the engine's internal scenario dict into the small,
+    frontend-friendly shape the Case Builder's review screen renders —
+    keeps the complex actor/vehicle/event grammar out of the client."""
+    from .kb import get_kb
+    kb = get_kb()
+    vehicles_by_id = {v["id"]: v for v in (scn.get("vehicles") or [])}
+    actors = scn.get("actors") or []
+    actors_out = []
+    for a in actors:
+        v = vehicles_by_id.get(a.get("vehicle"))
+        actors_out.append({
+            "id": a["id"],
+            "label": a.get("label") or a.get("relation") or "Person",
+            "relation": a.get("relation"),
+            "roles": a.get("roles") or [],
+            "age": a.get("age"),
+            "licence": a.get("licence"),
+            "is_victim": bool(a.get("is_victim")),
+            "vehicle": {"id": v["id"], "segment": v.get("segment"), "label": v.get("label")} if v else None,
+        })
+    events_out = []
+    for e in (scn.get("events") or []):
+        if not e.get("offences"):
+            continue
+        actor = next((a for a in actors if a["id"] == e.get("actor")), None)
+        events_out.append({
+            "id": e["id"],
+            "actor_id": e.get("actor"),
+            "actor_label": (actor or {}).get("label") or (actor or {}).get("relation") or "Someone",
+            "offences": [{"code": c, "name": kb.name(c)} for c in (e.get("offences") or [])],
+            "text": e.get("text"),
+        })
+    facts = scn.get("facts") or {}
+    facts_out = {k: v for k, v in facts.items() if v not in (None, False, [], "")}
+    return {
+        "actors": actors_out,
+        "events": events_out,
+        "facts": facts_out,
+        "text": scn.get("text") or "",
+        "has_content": bool(events_out) or len([a for a in actors_out if a["relation"] != "self"]) > 0,
+    }
+
+
+def describe(session: dict, text: str) -> Optional[dict]:
+    """Extract a draft scene from free text WITHOUT committing it. Never
+    touches session["scenario"]/["messages"] — those only change on
+    describe_commit(), exactly like every other entry point in this file."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    scn = extract_rules.extract(text)
+    session["_draft_scenario"] = scn
+    session["_draft_text"] = text
+    session.pop("_draft_dismissed", None)
+    return _describe_summary(scn)
+
+
+def _event_signature(scn: dict, event: dict) -> tuple:
+    """A stable-ish fingerprint for a detected offence that survives a full
+    re-extraction (which mints fresh actor/event ids) — actor relation +
+    the offence codes, both order-independent."""
+    actors = {a["id"]: a for a in (scn.get("actors") or [])}
+    relation = (actors.get(event.get("actor")) or {}).get("relation") or event.get("actor")
+    return (relation, tuple(sorted(event.get("offences") or [])))
+
+
+def describe_update(session: dict, *, add_text: Optional[str] = None,
+                    remove_event_ids: Optional[list] = None) -> Optional[dict]:
+    """Apply a review-screen edit to the current draft: drop offences the
+    citizen says are wrong, and/or fold in a correction or extra fact via
+    the SAME merge logic maybe_handle() already uses for mid-chat edits
+    (_apply_edit / _add_facts) — reusing tested code rather than inventing a
+    second way to parse a correction."""
+    scn = session.get("_draft_scenario")
+    if scn is None:
+        return None
+    dismissed = set(tuple(sig) for sig in (session.get("_draft_dismissed") or []))
+    if remove_event_ids:
+        keep_out = set(remove_event_ids)
+        for e in (scn.get("events") or []):
+            if e["id"] in keep_out:
+                dismissed.add(_event_signature(scn, e))
+        scn["events"] = [e for e in (scn.get("events") or []) if e["id"] not in keep_out]
+    add_text = (add_text or "").strip()
+    if add_text:
+        changed = _apply_edit(scn, add_text)
+        if not changed:
+            changed = _add_facts(scn, add_text)
+        if not changed:
+            # Neither recognised shape matched — safest path is to re-run the
+            # full extractor on the combined story so the correction is never
+            # silently dropped on the floor. A full re-extraction mints fresh
+            # event/actor ids, so a citizen's earlier "that's not right" tap
+            # would otherwise silently come back — re-apply it by signature.
+            combined = (session.get("_draft_text") or "").rstrip(". ") + ". " + add_text
+            scn = extract_rules.extract(combined)
+            session["_draft_text"] = combined
+        session["_draft_scenario"] = scn
+    if dismissed:
+        scn["events"] = [e for e in (scn.get("events") or [])
+                         if _event_signature(scn, e) not in dismissed]
+    session["_draft_dismissed"] = [list(sig) for sig in dismissed]
+    return _describe_summary(scn)
+
+
+def describe_commit(session: dict) -> Optional[dict]:
+    """Render the (possibly edited) draft for real, via the same _render()
+    every other scenario entry point uses — so FineCard/ScenarioCards/chips
+    on the frontend need no special-casing for where the scenario came from."""
+    scn = session.get("_draft_scenario")
+    text = session.get("_draft_text") or ""
+    if scn is None:
+        return None
+    session["scenario_asked"] = []
+    try:
+        out = _render(session, text, scn, intent="scenario")
+    except Exception:
+        log.exception("describe_commit render failed")
+        return None
+    session.pop("_draft_scenario", None)
+    session.pop("_draft_text", None)
+    session.pop("_draft_dismissed", None)
+    return out
+
+
 # ── Background refinement (slow self-hosted LLMs) ───────────────────────────
 import threading as _threading
 
@@ -480,15 +677,17 @@ _refine_lock = _threading.Lock()
 
 
 def _async_mode() -> bool:
-    """Rules answer first, LLM refines in the background. Default on for
-    Ollama (seconds-to-a-minute per story on modest hardware), off for Groq."""
+    """Rules answer first, LLM refines in the background. Default ON for every
+    provider: even a ~8s model call is a bad perceived-latency experience
+    compared to the rules answer, which is ready in milliseconds. Set
+    LLM_ASYNC_EXTRACT=0 to force the old synchronous (LLM-blocks-the-reply)
+    behavior if ever needed for debugging."""
     m = os.environ.get("LLM_ASYNC_EXTRACT", "").strip().lower()
     if m in ("1", "true", "yes"):
         return True
     if m in ("0", "false", "no"):
         return False
-    import llm_provider
-    return llm_provider.provider() == "ollama"
+    return True
 
 
 _SESSION_LOCKS: dict = {}

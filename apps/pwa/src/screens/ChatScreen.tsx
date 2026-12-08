@@ -4,6 +4,7 @@
  *   AI Chat (dynamic):   free text → multi-person scenario breakdown; the backend LLM may refine it in the background.
  * Offline / no server → the on-device rule engine answers with the same card shapes.
  */
+import { ThemeToggle } from '../components/ThemeToggle';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUp, Calculator, ChevronLeft, Loader2, MapPin, Sparkles, Undo2 } from 'lucide-react';
@@ -258,7 +259,7 @@ export default function ChatScreen() {
           <button type="button" onClick={() => navigate('/')} className="icon-btn" aria-label="Back to chats"><ChevronLeft size={22} /></button>
         )}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[15px] font-bold text-white">{title}</div>
+          <div className="truncate text-[13.5px] font-bold text-white">{title}</div>
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-mist-soft">
             {mode === 'static' ? <Calculator size={12} /> : <Sparkles size={12} />}
             {mode === 'static' ? 'Calculator' : 'AI Chat'}
@@ -276,6 +277,7 @@ export default function ChatScreen() {
           </div>
         </div>
         <LanguagePicker enabled={canTranslate} onChange={onLanguageChange} />
+        <ThemeToggle />
         <button type="button" onClick={() => openLocation(hasState ? 'browse' : 'gps')} className={cx('icon-btn', hasState && 'border-brand text-brand-pale')} aria-label="Set location" title="Set location">
           <MapPin size={18} />
         </button>
@@ -309,7 +311,7 @@ export default function ChatScreen() {
       </main>
 
       {/* Footer */}
-      <footer className="safe-bottom border-t border-navy-border bg-[linear-gradient(180deg,rgba(10,22,40,0.98),rgba(5,13,31,1))] px-3 pt-3">
+      <footer className="safe-bottom border-t border-navy-border bg-footer px-3 pt-3">
         <div className="mx-auto w-full max-w-4xl">
           {showLocBanner && (
             <button type="button" onClick={() => openLocation('gps')} className="mb-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-brand/40 bg-brand/15 p-3 text-sm font-medium text-brand-pale hover:bg-brand/25">
@@ -327,7 +329,7 @@ export default function ChatScreen() {
                 disabled={!allowText || isSending}
                 rows={1}
                 maxLength={2000}
-                className="scroll-thin max-h-36 min-h-[48px] flex-1 resize-none rounded-2xl border border-navy-border bg-navy-mid px-4 py-3 text-[15px] leading-normal text-white placeholder:text-mist-dim focus:border-brand focus:outline-none disabled:opacity-50 [field-sizing:content]"
+                className="scroll-thin max-h-36 min-h-[48px] flex-1 resize-none rounded-2xl border border-navy-border bg-navy-mid px-4 py-3 text-[13.5px] leading-normal text-white placeholder:text-mist-dim focus:border-brand focus:outline-none disabled:opacity-50 [field-sizing:content]"
                 aria-label="Message"
               />
               <button type="submit" disabled={!input.trim() || isSending || !allowText} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gloss text-white shadow-glow transition active:scale-95 disabled:opacity-40 disabled:shadow-none" aria-label="Send">

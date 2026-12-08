@@ -34,3 +34,7 @@ Thumbs.db
 *.swo
 eval_out/
 backend/data/.session_secret
+.run/
+
+# generated deploy repos (own git history)
+repos/

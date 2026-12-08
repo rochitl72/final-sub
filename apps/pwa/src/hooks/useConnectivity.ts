@@ -108,7 +108,7 @@ export function useConnectivity(onFallback?: (r: FallbackReason) => void) {
     const h = await healthApi.check();
     if (h.status === 'ok' || h.ready || h.app === 'drivelegal') {
       failStreak.current = 0;
-      apply(resolve('server_ok', !!(h.llm_ok ?? h.groq_ok), preference, !!h.sarvam_ok));
+      apply(resolve('server_ok', !!h.llm_ok, preference, !!h.translator_ok));
     } else if (++failStreak.current >= 2) {
       apply(resolve('no_server', false, preference));
     }

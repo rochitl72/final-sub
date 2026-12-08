@@ -11,7 +11,7 @@ Metrics per engine (rules = offline extractor, groq = LLM extractor + rules):
   grounded            every ₹ amount in the reply comes from the computed result
 
     python3 scripts/eval_scenarios.py                          # rules
-    python3 scripts/eval_scenarios.py --engines rules groq     # + Groq (needs GROQ_CHAT_API_KEY)
+    python3 scripts/eval_scenarios.py --engines rules llm      # + Ollama (needs the tunnel)
     python3 scripts/eval_scenarios.py --only G01 --verbose
     python3 scripts/eval_scenarios.py --strict                 # exit 1 below the phase gates
 """
@@ -110,11 +110,11 @@ def run(engines, only, verbose, pace, out_dir, split="all"):
     summary = {}
     report = ["# Scenario Engine — gold-set evaluation", ""]
     for engine in engines:
-        if engine == "groq" and not os.environ.get("GROQ_CHAT_API_KEY"):
-            print("!! groq requested but GROQ_CHAT_API_KEY missing — skipping")
+        if engine in ("llm", "groq") and not __import__("llm_provider").ollama_ok():
+            print("!! groq requested but Ollama unreachable (open the SSH tunnel) — skipping")
             continue
         calls = {"n": 0}
-        orig = llm_chatbot._call_groq
+        orig = llm_chatbot._call_llm
 
         def counted(*a, **k):
             calls["n"] += 1

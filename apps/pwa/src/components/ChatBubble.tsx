@@ -88,7 +88,7 @@ export function ChatBubble({ message, interactive = true, onMultiSubmit, sarvamA
   if (isUser) {
     return (
       <div className="flex animate-slide-r justify-end px-4 py-1">
-        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-md bg-user-bubble px-4 py-3 text-[15px] leading-relaxed text-white shadow-lg shadow-black/30 lg:max-w-[70%]">
+        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-md bg-user-bubble px-4 py-3 text-[13.5px] leading-relaxed text-white shadow-lg shadow-black/30 lg:max-w-[70%]">
           {message.content}
         </div>
       </div>
@@ -105,7 +105,7 @@ export function ChatBubble({ message, interactive = true, onMultiSubmit, sarvamA
               <TypingDots />
             ) : (
               <>
-                <div className="break-words px-4 pb-2 pt-3 text-[15px] leading-relaxed text-mist"><RichText text={text} /></div>
+                <div className="break-words px-4 pb-2 pt-3 text-[13.5px] leading-relaxed text-mist"><RichText text={text} /></div>
                 <div className="flex items-center gap-2 px-2.5 pb-1.5">
                   {message.isTranslating ? (
                     <span className="flex items-center gap-1 px-1.5 py-1 text-xs italic text-brand-light"><Loader2 size={11} className="animate-spin" /> Translating…</span>
@@ -122,7 +122,7 @@ export function ChatBubble({ message, interactive = true, onMultiSubmit, sarvamA
         {showMcq && !structured && mcq}
         {structured && <ScenarioCards scenario={sc!} />}
         {structured && !!sc!.tail && (
-          <div className="self-start rounded-3xl rounded-bl-md border border-navy-border bg-navy-light px-4 py-3 text-[15px] leading-relaxed text-mist">
+          <div className="self-start rounded-3xl rounded-bl-md border border-navy-border bg-navy-light px-4 py-3 text-[13.5px] leading-relaxed text-mist">
             <RichText text={sc!.tail!} />
           </div>
         )}

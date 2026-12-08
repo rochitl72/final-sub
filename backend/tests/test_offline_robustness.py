@@ -31,11 +31,10 @@ import llm_chatbot  # noqa: E402
 
 
 def _offline(*_a, **_k):
-    raise llm_chatbot.GroqOfflineError("stubbed offline for tests")
+    raise llm_chatbot.LLMOfflineError("stubbed offline for tests")
 
 
-llm_chatbot._call_groq = _offline
-llm_chatbot._available_models = lambda key: None   # no network in tests
+llm_chatbot._call_llm = _offline
 
 from fastapi.testclient import TestClient  # noqa: E402
 import api  # noqa: E402
@@ -85,14 +84,14 @@ class CalculatorMode(_Base):
 
     def test_r1_bad_key_runtime_error_falls_back(self):
         def _bad_key(*_a, **_k):
-            raise RuntimeError("Groq API error 401: invalid key")
-        orig, llm_chatbot._call_groq = llm_chatbot._call_groq, _bad_key
+            raise RuntimeError("LLM error 401: bad request")
+        orig, llm_chatbot._call_llm = llm_chatbot._call_llm, _bad_key
         try:
             sid = self.static_answered()
             out = self.turn(sid, "tell me something about road rules", prefer_rules=False)
             self.assertTrue(out.get("reply"))
         finally:
-            llm_chatbot._call_groq = orig
+            llm_chatbot._call_llm = orig
 
     def test_r2_followups(self):
         sid = self.static_answered()
@@ -167,29 +166,6 @@ class ResolverAndGates(unittest.TestCase):
         self.assertIsNotNone(guardrail_response("how can I get out of paying this challan?"))
         self.assertIsNone(guardrail_response("how to avoid getting a fine next time"))
         self.assertIsNotNone(scope_response("who won the cricket match yesterday"))
-
-
-class GroqModelSelection(unittest.TestCase):
-    def test_skips_retired_and_honours_override(self):
-        import os
-        orig = llm_chatbot._available_models
-        llm_chatbot._available_models = lambda key: ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
-        try:
-            os.environ.pop("GROQ_CHAT_MODEL", None)
-            self.assertEqual(llm_chatbot._resolve_model("k", refresh=True), "openai/gpt-oss-20b")
-            os.environ["GROQ_CHAT_MODEL"] = "qwen/qwen3.8-27b"
-            self.assertEqual(llm_chatbot._resolve_model("k", refresh=True), "qwen/qwen3.8-27b")
-            os.environ["GROQ_CHAT_MODEL"] = "llama-3.1-8b-instant"   # retired
-            self.assertEqual(llm_chatbot._resolve_model("k", refresh=True), "openai/gpt-oss-20b")
-        finally:
-            os.environ.pop("GROQ_CHAT_MODEL", None)
-            llm_chatbot._available_models = orig
-            llm_chatbot._active_model = None
-
-    def test_reasoning_budget(self):
-        p = llm_chatbot._model_params("openai/gpt-oss-20b", 300)
-        self.assertEqual(p["reasoning_effort"], "low")
-        self.assertGreater(p["max_tokens"], 300)
 
 
 class UnderstandingUnits(unittest.TestCase):

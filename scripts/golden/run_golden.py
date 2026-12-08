@@ -27,6 +27,16 @@ ap.add_argument("-k", nargs="*")
 ap.add_argument("--min", type=int, default=0)
 ap.add_argument("-v", action="store_true", help="print every turn")
 ap.add_argument("--cases", default="cases", help="cases module (cases = audit probes, holdout = unseen set)")
+ap.add_argument("--max-seconds", type=float, default=None,
+                help="regression gate: fail if the whole run takes longer than this (rules runs "
+                     "should be near-instant; a jump here usually means something started calling "
+                     "the network/LLM that shouldn't be on the rules path)")
+ap.add_argument("--max-mean-prompt-tokens", type=float, default=None,
+                help="regression gate (--ai only): fail if mean prompt tokens across this run's "
+                     "LLM calls (from the CALL_LOG jsonl) exceeds this")
+ap.add_argument("--max-p95-secs", type=float, default=None,
+                help="regression gate (--ai only): fail if the p95 per-call LLM latency (from the "
+                     "CALL_LOG jsonl) exceeds this")
 args = ap.parse_args()
 if not args.ai:
     os.environ["LLM_PROVIDER"] = "none"          # rules run never touches a network LLM
@@ -41,6 +51,8 @@ _orig = llm_provider.ollama_chat
 
 
 CALL_LOG = Path("/tmp/golden_llm_calls.jsonl")
+if args.ai:
+    CALL_LOG.write_text("")      # fresh per-run log so regression stats below reflect only this run
 
 
 def _counted(messages, **kw):
@@ -187,5 +199,45 @@ if __name__ == "__main__":
         print(f"{'PASS' if ok else 'FAIL'} {c[0]}")
         for ln in lines:
             print(ln)
-    print(f"\ngolden: {passed}/{len(todo)} cases pass ({'ai' if args.ai else 'rules'}) in {time.time() - t0:.1f}s")
-    sys.exit(1 if passed < args.min else 0)
+    elapsed = time.time() - t0
+    print(f"\ngolden: {passed}/{len(todo)} cases pass ({'ai' if args.ai else 'rules'}) in {elapsed:.1f}s")
+
+    failed_gates = []
+    if passed < args.min:
+        failed_gates.append(f"{passed} cases passed, need >= {args.min}")
+    if args.max_seconds is not None and elapsed > args.max_seconds:
+        failed_gates.append(f"run took {elapsed:.1f}s, regression gate is {args.max_seconds}s")
+    if args.ai and (args.max_mean_prompt_tokens is not None or args.max_p95_secs is not None):
+        rows = []
+        if CALL_LOG.exists():
+            for line in CALL_LOG.read_text().splitlines():
+                if line.strip():
+                    try:
+                        rows.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        pass
+        prompt_tokens = [r["prompt_tokens"] for r in rows if isinstance(r.get("prompt_tokens"), (int, float))]
+        secs = sorted(r["secs"] for r in rows if isinstance(r.get("secs"), (int, float)))
+        if args.max_mean_prompt_tokens is not None:
+            if not prompt_tokens:
+                print("  (no prompt_tokens recorded this run — provider may not report usage; skipping that gate)")
+            else:
+                mean_pt = sum(prompt_tokens) / len(prompt_tokens)
+                print(f"  mean prompt tokens: {mean_pt:.1f} over {len(prompt_tokens)} calls")
+                if mean_pt > args.max_mean_prompt_tokens:
+                    failed_gates.append(f"mean prompt tokens {mean_pt:.1f} > gate {args.max_mean_prompt_tokens}")
+        if args.max_p95_secs is not None:
+            if not secs:
+                print("  (no per-call secs recorded this run — skipping p95 latency gate)")
+            else:
+                p95 = secs[min(len(secs) - 1, int(round(0.95 * (len(secs) - 1))))]
+                print(f"  p95 LLM call latency: {p95:.1f}s over {len(secs)} calls")
+                if p95 > args.max_p95_secs:
+                    failed_gates.append(f"p95 LLM latency {p95:.1f}s > gate {args.max_p95_secs}s")
+
+    if failed_gates:
+        print("\nREGRESSION GATE FAILED:")
+        for g in failed_gates:
+            print(f"  - {g}")
+        sys.exit(1)
+    sys.exit(0)

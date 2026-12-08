@@ -2,7 +2,7 @@
 """
 offline_engine.py — Rich rule-based chatbot fallback (no LLM required)
 =======================================================================
-Used when Groq API is unreachable (offline / low network).
+Used when the LLM is unreachable (offline / low network).
 Produces the SAME <<SLOTS ...>> protocol format as the LLM so
 dynamic_chatbot._parse_protocol works identically on both paths.
 

@@ -19,7 +19,7 @@ export function LanguagePicker({ enabled, onChange }: { enabled: boolean; onChan
         className={cx('icon-btn relative', !enabled && 'cursor-not-allowed opacity-50')}
         style={enabled ? { borderColor: language.color + '66', color: language.color, background: language.color + '1f' } : undefined}
       >
-        <span className="text-[15px] font-bold leading-none">{language.script}</span>
+        <span className="text-[13.5px] font-bold leading-none">{language.script}</span>
         <Globe size={10} className="absolute bottom-1 right-1" />
       </button>
 

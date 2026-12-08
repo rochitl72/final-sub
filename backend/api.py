@@ -74,7 +74,7 @@ from dynamic_chatbot import (
     handle as dynamic_handle,
 )
 from graph_engine    import get_graph_engine
-from llm_chatbot     import handle_freeform, warmup, check_groq_status, groq_model_name
+from llm_chatbot     import handle_freeform, warmup, check_llm_status, llm_model_name
 from persistence     import derive_title, get_chat_store
 from auth            import (
     router as auth_router,
@@ -85,17 +85,16 @@ from auth            import (
     get_session_owner,
 )
 from patch_engine        import get_update_status, get_all_patches
-from update_orchestrator import start_update_background, is_running, last_summary
-from sarvam_service      import (
-    synthesize_speech, translate_text,
-    SarvamOfflineError, check_sarvam_status,
+from bhashini_service    import (
+    translate_text_checked, TranslatorOfflineError, UnsupportedLanguageError,
+    check_translator_status,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(name)s  %(message)s")
 log = logging.getLogger("drivelegal.api")
 
 # ── Cloud status cache ────────────────────────────────────────────────────────
-# check_groq_status() and check_sarvam_status() make real HTTP calls (1-5s).
+# check_llm_status() (LLM) and check_translator_status() make real HTTP calls.
 # Calling them inside /api/health blocks FastAPI's async loop and causes the
 # mobile's 5s timeout to expire → "No server" even when backend is running.
 #
@@ -103,25 +102,25 @@ log = logging.getLogger("drivelegal.api")
 # /api/health reads the cache in <1ms — always responds instantly.
 
 _cloud_cache: dict = {
-    "groq_ok":    False,
-    "sarvam_ok":  False,
+    "llm_ok":    False,
+    "translator_ok": False,
     "checked_at": 0.0,
 }
 _CLOUD_CHECK_INTERVAL = 60   # seconds between background checks
 
 
 def _cloud_status_checker() -> None:
-    """Background daemon thread: refreshes Groq + Sarvam status every 60s."""
+    """Background daemon thread: refreshes LLM + translator status every 60s."""
     # Small initial delay so the backend is fully up before the first check
     time.sleep(3)
     while True:
         try:
-            _cloud_cache["groq_ok"]   = check_groq_status()
-            _cloud_cache["sarvam_ok"] = check_sarvam_status()
+            _cloud_cache["llm_ok"]   = check_llm_status()
+            _cloud_cache["translator_ok"] = check_translator_status()
             _cloud_cache["checked_at"] = time.time()
             log.debug(
-                "Cloud status refresh: groq=%s sarvam=%s",
-                _cloud_cache["groq_ok"], _cloud_cache["sarvam_ok"],
+                "Status refresh: llm=%s translator=%s",
+                _cloud_cache["llm_ok"], _cloud_cache["translator_ok"],
             )
         except Exception as exc:
             log.warning("Cloud status check error: %s", exc)
@@ -154,7 +153,8 @@ app.include_router(auth_router)
 
 # The DriveLegal PWA (apps/pwa: React + Vite + Tailwind). Build it with `cd apps/pwa && npm run build`;
 # run.sh does this automatically when the build is missing or older than the source.
-_FRONTEND = _HERE.parent / "apps" / "pwa" / "dist"
+_FRONTEND = next((c for c in (_HERE.parent / "frontend" / "dist", _HERE.parent / "apps" / "pwa" / "dist") if c.is_dir()),
+                 _HERE.parent / "apps" / "pwa" / "dist")
 _VIZ_HTML = _HERE.parent / "docs" / "visualizations" / "drivelegal_graph_3d.html"
 
 DEFAULT_STATE_CODE = os.getenv("DRIVELEGAL_DEFAULT_STATE", "KA")
@@ -201,8 +201,32 @@ class TurnBody(BaseModel):
     chip_ids: Optional[List[str]] = None
     # Free text when the user picks "Something else" on an MCQ.
     other_text: Optional[str] = Field(default=None, max_length=2000)
-    # Mobile: skip Groq and use offline_engine for narrate phase.
+    # Mobile: skip the LLM and use offline_engine for narrate phase.
     prefer_rules: bool = False
+
+
+class DescribeBody(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
+class DescribeUpdateBody(BaseModel):
+    add_text:         Optional[str] = Field(default=None, max_length=2000)
+    remove_event_ids: Optional[List[str]] = None
+
+
+class PickedCaseBody(BaseModel):
+    violation_code:     str
+    vehicle_class_code: Optional[str] = None
+
+
+class ContestLetterBody(BaseModel):
+    ground_ids:     List[str]
+    other_text:     Optional[str] = Field(default=None, max_length=1000)
+    citizen_name:   Optional[str] = Field(default=None, max_length=200)
+    vehicle_number: Optional[str] = Field(default=None, max_length=40)
+    challan_number: Optional[str] = Field(default=None, max_length=60)
+    challan_date:   Optional[str] = Field(default=None, max_length=40)
+    address:        Optional[str] = Field(default=None, max_length=500)
 
 
 # ── Startup: warm caches + Ollama ─────────────────────────────────────────────
@@ -221,7 +245,7 @@ async def _startup() -> None:
         freeform_fn = lambda s, t: handle_freeform(s, t),
         dynamic_fn  = lambda s, t: dynamic_extract_and_reply(s, t),
     )
-    threading.Thread(target=warmup, name="groq-warmup", daemon=True).start()
+    threading.Thread(target=warmup, name="llm-warmup", daemon=True).start()
     # Background cloud-status checker — keeps health endpoint instant (<1ms)
     threading.Thread(target=_cloud_status_checker, name="cloud-status", daemon=True).start()
     log.info("DriveLegal backend ready (cloud LLM when configured; offline rules engine always on)")
@@ -400,7 +424,7 @@ async def _pwa_cache_headers(request, call_next):
 
 
 @app.get("/")
-async def root():
+def root():
     idx = _FRONTEND / "index.html"
     if idx.exists():
         return FileResponse(str(idx))
@@ -408,21 +432,20 @@ async def root():
 
 
 @app.get("/api/health")
-async def health():
+def health():
     # Returns instantly from cache — never blocks on external API calls.
     # The _cloud_status_checker background thread refreshes every 60 s.
-    groq_ok   = _cloud_cache["groq_ok"]
-    sarvam_ok = _cloud_cache["sarvam_ok"]
-    ai_online = groq_ok or sarvam_ok
+    llm_ok   = _cloud_cache["llm_ok"]
+    translator_ok = _cloud_cache["translator_ok"]
+    ai_online = llm_ok
     age       = round(time.time() - _cloud_cache["checked_at"], 1) if _cloud_cache["checked_at"] else None
     return {
         "app":            "drivelegal",
         "status":         "ok",
-        "groq_ok":        groq_ok,       # = "the configured LLM is usable" (name kept for the app)
-        "llm_ok":         groq_ok,
+        "llm_ok":         llm_ok,        # the org Ollama is reachable
         "llm_provider":   __import__("llm_provider").provider(),
-        "sarvam_ok":      sarvam_ok,
-        "model":          groq_model_name() if groq_ok else "offline rules engine",
+        "translator_ok":  translator_ok,
+        "model":          llm_model_name() if llm_ok else "offline rules engine",
         "ready":          True,          # offline engine always available
         "cloud_age_sec":  age,           # seconds since last cloud check
         # Legacy compat fields
@@ -464,7 +487,7 @@ def _rate_limit(request: _Request, current_user: Optional[dict] = Depends(get_cu
 
 
 @app.post("/api/session/start")
-async def session_start():
+def session_start():
     """Legacy entry point — defaults to static mode and registers the session
     in SQLite immediately."""
     s = get_session_store().create(mode="static")
@@ -479,7 +502,7 @@ async def session_start():
 
 
 @app.post("/api/sessions/new")
-async def sessions_new(body: NewSessionBody, current_user: Optional[dict] = Depends(get_current_user)):
+def sessions_new(body: NewSessionBody, current_user: Optional[dict] = Depends(get_current_user)):
     s = get_session_store().create(mode=body.mode)
     get_chat_store().create_session(s["session_id"], mode=body.mode, title="New chat",
                                     summary=session_state(s))
@@ -495,7 +518,7 @@ async def sessions_new(body: NewSessionBody, current_user: Optional[dict] = Depe
 
 
 @app.get("/api/sessions")
-async def sessions_list(current_user: Optional[dict] = Depends(get_current_user)):
+def sessions_list(current_user: Optional[dict] = Depends(get_current_user)):
     # Authenticated → device-scoped; otherwise only unlinked (anonymous) sessions
     if current_user:
         rows = get_user_sessions(current_user["id"])
@@ -515,7 +538,7 @@ async def sessions_list(current_user: Optional[dict] = Depends(get_current_user)
 
 
 @app.get("/api/sessions/{session_id}/history", dependencies=[Depends(_authorize_session)])
-async def sessions_history(session_id: str):
+def sessions_history(session_id: str):
     store = get_chat_store()
     row = store.get_session(session_id)
     if not row:
@@ -534,7 +557,7 @@ async def sessions_history(session_id: str):
 
 
 @app.delete("/api/sessions/{session_id}", dependencies=[Depends(_authorize_session)])
-async def sessions_delete(session_id: str):
+def sessions_delete(session_id: str):
     get_session_store().delete(session_id)
     get_chat_store().delete_session(session_id)
     return {"ok": True}
@@ -544,7 +567,7 @@ async def sessions_delete(session_id: str):
 
 
 @app.delete("/api/session/{session_id}", dependencies=[Depends(_authorize_session)])
-async def session_delete(session_id: str):
+def session_delete(session_id: str):
     get_session_store().delete(session_id)
     get_chat_store().delete_session(session_id)
     return {"ok": True}
@@ -554,7 +577,7 @@ async def session_delete(session_id: str):
 
 
 @app.put("/api/session/{session_id}/mode", dependencies=[Depends(_authorize_session)])
-async def session_set_mode(session_id: str, body: ModeBody):
+def session_set_mode(session_id: str, body: ModeBody):
     s   = _get_session_or_404(session_id)
     dm  = get_dialog_manager()
     out = dm.set_mode(s, body.mode)
@@ -568,7 +591,7 @@ async def session_set_mode(session_id: str, body: ModeBody):
 
 
 @app.put("/api/session/{session_id}/geo_mode", dependencies=[Depends(_authorize_session)])
-async def session_geo_mode(session_id: str, body: GeoModeBody):
+def session_geo_mode(session_id: str, body: GeoModeBody):
     s   = _get_session_or_404(session_id)
     dm  = get_dialog_manager()
     out = dm.set_geo_mode(s, body.mode)
@@ -577,7 +600,7 @@ async def session_geo_mode(session_id: str, body: GeoModeBody):
 
 
 @app.post("/api/session/{session_id}/geo/pin", dependencies=[Depends(_authorize_session)])
-async def session_geo_pin(session_id: str, body: PinBody):
+def session_geo_pin(session_id: str, body: PinBody):
     s   = _get_session_or_404(session_id)
     dm  = get_dialog_manager()
     _persist_user_event(session_id, f"📍 Pin dropped at {body.lat:.4f}, {body.lng:.4f}",
@@ -588,7 +611,7 @@ async def session_geo_pin(session_id: str, body: PinBody):
 
 
 @app.post("/api/session/{session_id}/geo/manual", dependencies=[Depends(_authorize_session)])
-async def session_geo_manual(session_id: str, body: ManualLocationBody):
+def session_geo_manual(session_id: str, body: ManualLocationBody):
     s   = _get_session_or_404(session_id)
     dm  = get_dialog_manager()
     label = body.text or body.city_code or body.state_code or "(manual location)"
@@ -607,7 +630,7 @@ async def session_geo_manual(session_id: str, body: ManualLocationBody):
 
 
 @app.post("/api/session/{session_id}/slot", dependencies=[Depends(_authorize_session)])
-async def session_slot(session_id: str, body: SlotBody):
+def session_slot(session_id: str, body: SlotBody):
     s  = _get_session_or_404(session_id)
     dm = get_dialog_manager()
     _persist_user_event(session_id, f"chip:{body.slot}={body.value}",
@@ -621,7 +644,7 @@ async def session_slot(session_id: str, body: SlotBody):
 
 
 @app.post("/api/session/{session_id}/turn", dependencies=[Depends(_authorize_session), Depends(_rate_limit)])
-async def session_turn(session_id: str, body: TurnBody):
+def session_turn(session_id: str, body: TurnBody):
     s  = _get_session_or_404(session_id)
     # F3: transient, per-call flag. Set it only for the duration of this turn
     # and always clear it in `finally` so it never persists into the session
@@ -643,8 +666,134 @@ async def session_turn(session_id: str, body: TurnBody):
     return _envelope(s, out)
 
 
+@app.post("/api/session/{session_id}/describe", dependencies=[Depends(_authorize_session)])
+def session_describe(session_id: str, body: DescribeBody):
+    """Case Builder's free-text entry point: extract a draft scene from the
+    citizen's story and hand back a reviewable summary WITHOUT committing to
+    an answer yet (see scenario.engine.describe)."""
+    s = _get_session_or_404(session_id)
+    from scenario.engine import describe, session_lock
+    try:
+        with session_lock(s):
+            out = describe(s, body.text)
+    except Exception:
+        log.exception("scenario.describe failed")
+        raise HTTPException(status_code=500, detail="Could not read that story")
+    if out is None:
+        raise HTTPException(status_code=422, detail="Nothing recognisable in that story")
+    return out
+
+
+@app.post("/api/session/{session_id}/describe/update", dependencies=[Depends(_authorize_session)])
+def session_describe_update(session_id: str, body: DescribeUpdateBody):
+    """Apply a review-screen correction to the current draft (remove an
+    offence that doesn't apply, and/or fold in extra/corrected facts)."""
+    s = _get_session_or_404(session_id)
+    from scenario.engine import describe_update, session_lock
+    try:
+        with session_lock(s):
+            out = describe_update(s, add_text=body.add_text, remove_event_ids=body.remove_event_ids)
+    except Exception:
+        log.exception("scenario.describe_update failed")
+        raise HTTPException(status_code=500, detail="Could not apply that change")
+    if out is None:
+        raise HTTPException(status_code=404, detail="No draft to update — call /describe first")
+    return out
+
+
+@app.post("/api/session/{session_id}/case/picked", dependencies=[Depends(_authorize_session)])
+def session_case_picked(session_id: str, body: PickedCaseBody):
+    """Case Builder's pick-based path: given the offence + vehicle the citizen
+    just picked (no narrative text), ask the Scenario Engine whether that
+    specific offence depends on a fact the picks don't already cover (did the
+    driver flee the scene, was it day or night, how many on the vehicle, ...)
+    — the same conditional-question machinery the chat/describe flows use.
+    Callers should keep showing their own already-computed fine card and only
+    use this response's `question`/`chips` (if present) as an EXTRA question;
+    if there's no question, there's nothing more to ask and the response can
+    be ignored."""
+    s = _get_session_or_404(session_id)
+    seg = use = None
+    if body.vehicle_class_code:
+        node = get_graph_engine().nodes.get(f"veh:{body.vehicle_class_code}")
+        if node and node.get("type") == "vehicle":
+            seg, use = node.get("segment"), node.get("use")
+    from scenario.engine import picked_case_turn, session_lock
+    try:
+        with session_lock(s):
+            out = picked_case_turn(s, violation_code=body.violation_code, vehicle_segment=seg, vehicle_use=use)
+    except Exception:
+        log.exception("scenario.picked_case_turn failed")
+        raise HTTPException(status_code=500, detail="Could not check that pick")
+    if out is None:
+        raise HTTPException(status_code=404, detail="Nothing extra to ask for that pick")
+    return out
+
+
+@app.get("/api/session/{session_id}/contest_letter/grounds", dependencies=[Depends(_authorize_session)])
+def session_contest_grounds(session_id: str):
+    """The contest-grounds catalog for this session's own fine, each flagged
+    `suggested` from data this backend already computed (e.g. an unverified
+    fine amount) — never from anything the client supplies."""
+    s = _get_session_or_404(session_id)
+    card = s.get("last_fine_card") or {}
+    from contest_letter import grounds_catalog
+    return {"grounds": grounds_catalog(card.get("verify_status"))}
+
+
+@app.post("/api/session/{session_id}/contest_letter", dependencies=[Depends(_authorize_session)])
+def session_contest_letter(session_id: str, body: ContestLetterBody):
+    """Generate a draft contest/representation letter for the fine this
+    session has already computed. Reuses `session["last_fine_card"]` (the
+    same verified `quick_fine()` output FineCard.tsx renders) rather than
+    recomputing or trusting anything about the fine from the request body —
+    only citizen-identity details and the chosen grounds come from the
+    client. See backend/contest_letter.py for the full design rationale and
+    the always-appended legal disclaimer."""
+    s = _get_session_or_404(session_id)
+    card = s.get("last_fine_card")
+    from contest_letter import build_contest_letter, ContestLetterError
+    violation = None
+    if card and card.get("violation_code"):
+        violation = get_graph_engine().get_violation(card["violation_code"])
+    try:
+        out = build_contest_letter(
+            fine_card=card,
+            violation=violation,
+            ground_ids=body.ground_ids,
+            other_text=body.other_text,
+            citizen_name=body.citizen_name,
+            vehicle_number=body.vehicle_number,
+            challan_number=body.challan_number,
+            challan_date=body.challan_date,
+            address=body.address,
+        )
+    except ContestLetterError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return out
+
+
+@app.post("/api/session/{session_id}/describe/commit", dependencies=[Depends(_authorize_session)])
+def session_describe_commit(session_id: str):
+    """Render the reviewed draft for real — same _render() path as every
+    other entry point, so the response has the usual fine_card/scenario shape."""
+    s = _get_session_or_404(session_id)
+    from scenario.engine import describe_commit, session_lock
+    _persist_turn_in(session_id, message=s.get("_draft_text"), chip_id=None)
+    try:
+        with session_lock(s):
+            out = describe_commit(s)
+    except Exception:
+        log.exception("scenario.describe_commit failed")
+        raise HTTPException(status_code=500, detail="Could not finalise that case")
+    if out is None:
+        raise HTTPException(status_code=404, detail="No draft to commit — call /describe first")
+    _persist_turn_out(session_id, out, s)
+    return _envelope(s, out)
+
+
 @app.get("/api/session/{session_id}/updates", dependencies=[Depends(_authorize_session)])
-async def session_updates(session_id: str):
+def session_updates(session_id: str):
     """Refined answers produced in the background since the last turn
     (self-hosted LLM mode). Each one replaces the answer on screen."""
     s = _get_session_or_404(session_id)
@@ -656,7 +805,7 @@ async def session_updates(session_id: str):
 
 
 @app.post("/api/session/{session_id}/revert_location", dependencies=[Depends(_authorize_session)])
-async def session_revert_location(session_id: str):
+def session_revert_location(session_id: str):
     s   = _get_session_or_404(session_id)
     dm  = get_dialog_manager()
     out = dm.revert_location(s)
@@ -668,118 +817,103 @@ async def session_revert_location(session_id: str):
 
 
 @app.get("/api/catalogs/states")
-async def catalogs_states():
+def catalogs_states():
     return {"states": get_catalogs().states()}
 
 
 @app.get("/api/catalogs/cities")
-async def catalogs_cities(state: str = Query(..., min_length=2, max_length=4)):
+def catalogs_cities(state: str = Query(..., min_length=2, max_length=4)):
     cities = get_catalogs().cities(state.upper())
     return {"state": state.upper(), "cities": cities}
 
 
 @app.get("/api/catalogs/vehicles")
-async def catalogs_vehicles():
+def catalogs_vehicles():
     return {"vehicles": get_catalogs().vehicle_segments()}
 
 
 @app.get("/api/catalogs/violation_categories")
-async def catalogs_violation_categories():
+def catalogs_violation_categories():
     return {"categories": get_catalogs().violation_categories()}
+
+
+@app.get("/api/catalogs/violations")
+def catalogs_violations():
+    """Full violation catalogue (131 violations, all aliases) for the Case
+    Builder's OffencePicker — a client-side search surface, not the old
+    keyword-scoring ViolationResolver."""
+    return {"violations": get_catalogs().violations()}
+
+
+@app.get("/api/catalogs/vehicle_classes")
+def catalogs_vehicle_classes():
+    """All 26 vehicle_class rows (full detail) for the Case Builder's
+    VehiclePicker. See also /api/catalogs/vehicles for the 5-segment
+    collapsed view used by the older slot-filling flow."""
+    return {"vehicle_classes": get_catalogs().vehicle_classes()}
+
+
+@app.get("/api/catalogs/facts")
+def catalogs_facts():
+    """The 12 generic scenario-level facts (actor.age, actor.licence, ...)
+    for the Case Builder's FactChips."""
+    return {"facts": get_catalogs().facts()}
 
 
 # ── Law-update endpoints ──────────────────────────────────────────────────────
 
 
 @app.get("/api/update/status")
-async def update_status():
+def update_status():
     """Return the last update run metadata + patch count.
     The mobile app polls this to decide whether to show the UpdateBanner."""
     status = get_update_status()
-    status["is_running"] = is_running()
+    status["is_running"] = False
     return status
 
 
 @app.post("/api/update/run")
-async def update_run():
-    """Trigger a background scrape-and-patch cycle.
-    Returns immediately; poll /api/update/status for progress."""
-    started = start_update_background()
-    if not started:
-        return {"ok": False, "message": "Update already in progress"}
-    return {"ok": True, "message": "Update started in background"}
+def update_run():
+    """Live scraping was removed: law data changes only through the governed
+    data-entry portal and its approved patches."""
+    return {"ok": False, "message": "Automatic scraping is disabled; updates come from the government data portal."}
 
 
 @app.get("/api/update/patches")
-async def update_patches():
+def update_patches():
     """Return all stored patches for the mobile app to cache locally.
     Patches are separate from the base graph — base data is never changed."""
     patches = get_all_patches(limit=1000)
     return {"patches": patches, "count": len(patches)}
 
 
-# ── Sarvam AI endpoints ───────────────────────────────────────────────────────
+# ── Translation (self-hosted Bhashini / IIIT-H OneMT) ─────────────────────────
+# No external AI services: the chat LLM is the org Ollama server, translation is
+# the in-house Bhashini service. If it is down the app answers in English.
 
-class SarvamTranslateBody(BaseModel):
+class TranslateBody(BaseModel):
     text:            str
     target_language: str            # BCP-47 e.g. "hi-IN"
     source_language: str = "en-IN"
-    mode:            str = "classic-colloquial"
+    mode:            str = ""       # accepted from older clients, ignored
 
 
-class SarvamTTSBody(BaseModel):
-    text:          str
-    language_code: str   = "en-IN"
-    pace:          float = 0.9
-
-
-@app.post("/api/sarvam/translate")
-async def sarvam_translate(body: SarvamTranslateBody):
-    """Translate text using Mayura v1 (11 Indian languages)."""
+@app.post("/api/translate")
+async def translate_route(body: TranslateBody):
     try:
-        translated = await asyncio.to_thread(
-            translate_text,
-            body.text,
-            body.target_language,
-            source_language_code = body.source_language,
-            mode                 = body.mode,
-        )
-        return {"translated": translated, "target_language": body.target_language,
-                "engine": "sarvam"}
-    except SarvamOfflineError as e:
-        sarvam_err = e
-    # Fallback: translate with the Groq LLM so the language picker still works
-    # without Sarvam credits.
-    try:
-        from llm_chatbot import groq_translate
-        translated = await asyncio.to_thread(
-            groq_translate, body.text, body.target_language, body.source_language)
-        return {"translated": translated, "target_language": body.target_language,
-                "engine": "groq"}
-    except Exception as e:
-        raise HTTPException(status_code=503,
-                            detail=f"Translation unavailable (Sarvam: {sarvam_err}; Groq: {e})")
-
-
-@app.post("/api/sarvam/tts")
-async def sarvam_tts(body: SarvamTTSBody):
-    """Convert text to speech using Bulbul v3. Returns base64 WAV."""
-    try:
-        audio_b64 = await asyncio.to_thread(
-            synthesize_speech,
-            body.text,
-            body.language_code,
-            pace = body.pace,
-        )
-        return {"audio_base64": audio_b64, "format": "wav", "sample_rate": 22050}
-    except SarvamOfflineError as e:
-        raise HTTPException(status_code=503, detail=f"Sarvam offline: {e}")
-
+        res = await asyncio.to_thread(
+            translate_text_checked, body.text, body.target_language, body.source_language)
+    except UnsupportedLanguageError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except TranslatorOfflineError as e:
+        raise HTTPException(status_code=503, detail=f"Translation service unavailable: {e}")
+    return {"translated": res["text"], "target_language": body.target_language,
+            "engine": "bhashini-onemt", "numbers_preserved": res["numbers_preserved"]}
 
 
 # ── 3D knowledge graph (before static mount) ─────────────────────────────────
 @app.get("/viz")
-async def knowledge_graph_viz():
+def knowledge_graph_viz():
     """Interactive Three.js explorer for drivelegal_graph.json."""
     if not _VIZ_HTML.is_file():
         raise HTTPException(status_code=404, detail="Visualization file not found")

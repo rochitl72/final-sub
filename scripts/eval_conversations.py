@@ -18,7 +18,7 @@ Usage:
     python3 scripts/eval_conversations.py --only helmet      # substring filter
     python3 scripts/eval_conversations.py --out /tmp/eval    # JSON + Markdown report
 
-Groq runs need GROQ_CHAT_API_KEY in the repo-root .env. The free tier allows
+LLM runs need the Ollama tunnel up. The org server allows
 ~8k tokens/min, so the harness paces itself and retries on 429 instead of
 letting the app silently fall back to the offline engine.
 """
@@ -398,26 +398,26 @@ class LLMMeter:
 
     def install(self, engine: str):
         import llm_chatbot
-        orig = llm_chatbot._call_groq
+        orig = llm_chatbot._call_llm
         meter = self
 
         def wrapped(*a, **k):
             meter.calls += 1
             meter.turn_calls += 1
             if engine == "rules":
-                raise llm_chatbot.GroqOfflineError("eval: LLM disabled in rules mode")
+                raise llm_chatbot.LLMOfflineError("eval: LLM disabled in rules mode")
             for attempt in range(6):
                 try:
                     return orig(*a, **k)
-                except llm_chatbot.GroqOfflineError as e:
+                except llm_chatbot.LLMOfflineError as e:
                     if "rate limit" in str(e).lower():
                         meter.rate_limited += 1
                         time.sleep(12 + 6 * attempt)
                         continue
                     raise
-            raise llm_chatbot.GroqOfflineError("eval: rate limit persisted")
+            raise llm_chatbot.LLMOfflineError("eval: rate limit persisted")
 
-        llm_chatbot._call_groq = wrapped
+        llm_chatbot._call_llm = wrapped
 
 
 # ── Runner ───────────────────────────────────────────────────────────────────
@@ -521,11 +521,11 @@ def run(engines: List[str], only: Optional[str], out_dir: Path, pace: float) -> 
     meter = LLMMeter()
     results = []
     for engine in engines:
-        if engine == "groq" and not os.environ.get("GROQ_CHAT_API_KEY"):
-            print("!! groq engine requested but GROQ_CHAT_API_KEY missing — skipping")
+        if engine in ("llm", "groq") and not __import__("llm_provider").ollama_ok():
+            print("!! groq engine requested but Ollama unreachable (open the SSH tunnel) — skipping")
             continue
-        llm_chatbot._call_groq = llm_chatbot.__dict__.get("_orig_call_groq", llm_chatbot._call_groq)
-        llm_chatbot.__dict__["_orig_call_groq"] = llm_chatbot._call_groq
+        llm_chatbot._call_llm = llm_chatbot.__dict__.get("_orig_call_llm", llm_chatbot._call_llm)
+        llm_chatbot.__dict__["_orig_call_llm"] = llm_chatbot._call_llm
         meter.install(engine)
         with TestClient(api.app) as c:
             for sc in SCENARIOS:

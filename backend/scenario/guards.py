@@ -48,6 +48,8 @@ _WHY = R(r"\bwhy\b.{0,50}\b(charged|fined|liable|responsible|me|i have to pay|bl
          r"\bexplain (why|this|the)\b|\bon what (basis|grounds)\b|\bwhich law says\b")
 _CALL = R(r"\bwho (should|do|can) i (call|contact|inform)\b|\b(which|what) (number|helpline)\b|\bemergency (number|helpline)\b")
 _SHORTER = R(r"\b(make (it|that|this) )?(shorter|brief(er)?|summar(y|ise|ize)|tl;?dr|in short|one line)\b")
+_PER_PERSON = R(r"\bper person\b|\beach person\b|\beach of us\b|\bfor each (person|one|rider|passenger)\b|"
+               r"\bsplit (between|among)\b|\bshared (between|among)\b|\bone fine (for|between) (all|both|us)\b")
 _OWNER_Q = R(r"\b(i'?m|i am) the owner\b|\bdo i (get fined|pay|have to pay|get charged) (as well|too)\b|\bam i (also )?(liable|responsible|charged) (too|as well|as the owner)\b")
 _TOW = R(r"\btow(ed|ing)?\b")
 _COMPARE = R(r"\bcompare\b|\bvs\.?\b|\bversus\b|\bdifference between\b|\bhow (does|is) .{0,30} (compare|different)\b")
@@ -204,6 +206,27 @@ def _answer_total(session: dict, text: str) -> Optional[dict]:
     return _envelope(session, text, reply, "total")
 
 
+def _answer_per_person(session: dict, text: str) -> Optional[dict]:
+    """'is that per person?' — clarify whether the shown amount is charged once per
+    finding or shared, grounded in this case's own findings (never a generic answer):
+    an offence is a citation to the person it's on, never split or shared."""
+    result, _ = _case_result(session)
+    liable = [(p, f) for p in result["persons"] if not p.get("is_victim")
+              for f in p["findings"] if f["certainty"] == "liable" and not f.get("juvenile")]
+    if not liable:
+        return None
+    named = {p["actor"]["id"] for p, _ in liable}
+    if len(named) > 1 or any(f.get("count", 1) > 1 for _, f in liable):
+        reply = ("Yes — each person who has that finding gets their own fine; it isn't split or shared between "
+                 "you. If only one of you was actually stopped or named on the notice, the fine is on that person, "
+                 "not the group.")
+    else:
+        reply = ("The amount shown is per offence, charged to the person it's on — it isn't shared or split "
+                 "between people. If more than one of you can actually be shown to have committed it, each is "
+                 "fined separately, but only for the one(s) an officer can attribute it to.")
+    return _envelope(session, text, reply, "procedure")
+
+
 def _answer_consequence(session: dict, text: str) -> dict:
     reply = ("**If a challan isn't paid**\n"
              "• It doesn't go away: after the payment window, unpaid e-challans are usually sent to a **court** — "
@@ -315,6 +338,10 @@ def followup(session: dict, text: str) -> Optional[dict]:
         return _answer_why(session, text)
     if _TOTAL.search(text):
         return _answer_total(session, text)
+    if _PER_PERSON.search(text):
+        out = _answer_per_person(session, text)
+        if out:
+            return out
     return None
 
 
@@ -401,19 +428,27 @@ _STORY_PLACE = re.compile(r"\b(?:in|at|through|near|around|across|visiting|from)
 def place_in_story(session: dict, text: str) -> bool:
     """A new story that names a city ('driving through Jaipur …') is priced for that city."""
     from location_resolver import get_location_resolver
+    resolver = get_location_resolver()
     for m in _STORY_PLACE.finditer(text or ""):
         name = m.group(1)
-        d = get_location_resolver().disambiguate(name)
+        d = resolver.disambiguate(name)
         cands = d.get("candidates") or []
-        if not cands or len({c.get("state_code") for c in cands}) != 1:
-            continue
-        c = cands[0]
-        if c.get("state_code") == session.get("state_code") and c.get("code") == session.get("city_code"):
+        if cands and len({c.get("state_code") for c in cands}) == 1:
+            c = cands[0]
+            state_code, city_code = c.get("state_code"), c.get("code")
+            city_name = c.get("name") or c.get("state_name") or c.get("state_code")
+        else:
+            # Not a city match — try a bare state name ("visiting Goa", "I was in Kerala").
+            state_code = resolver.parse_state(name)
+            if not state_code:
+                continue
+            city_code, city_name = None, None
+        if state_code == session.get("state_code") and city_code == session.get("city_code"):
             return False
         session["prev_location"] = {"state_code": session.get("state_code"), "city_code": session.get("city_code"),
                                     "city_name": session.get("city_name")}
-        session["state_code"], session["city_code"] = c.get("state_code"), c.get("code")
-        session["city_name"] = c.get("name") or c.get("state_name") or c.get("state_code")
+        session["state_code"], session["city_code"] = state_code, city_code
+        session["city_name"] = city_name or state_code
         session["has_prev_location"] = True
         return True
     return False

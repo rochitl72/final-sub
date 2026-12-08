@@ -76,6 +76,19 @@ _PHRASE_GENERIC = {
     # vehicle nouns: "on my bike" says nothing about WHICH offence
     "bike", "scooter", "scooty", "motorcycle", "truck", "lorry", "auto", "vehicle", "car", "cars",
     "bikes", "taxi",
+    # relationship nouns: "my friend"/"his friend" appears across almost every
+    # third-party story (hit-and-run, pillion, lending a vehicle, an accident
+    # with someone else) and says nothing on its own about WHICH offence — it
+    # was wrongly treated as a "distinctive" 2-word phrase because it happens
+    # to appear inside only one violation's keyword list ("allowed my friend
+    # to drive"), which confidently mis-charged DOC_UNAUTHORIZED_USE_VEHICLE
+    # on a bare hypothetical question ("my friend ... can he carry a pillion?")
+    # that never mentions lending/giving/letting the vehicle at all. The real
+    # signal for that violation is the verb ("gave"/"lent"/"let"/"allowed"
+    # my friend to drive/use), which is unaffected by this — those stories
+    # still score far higher via the per-token overlap and phrase matches on
+    # the verb itself. See claude/task-b-execution-plan.md Phase 3.5 Item 4.
+    "friend", "friends",
 }
 
 

@@ -41,6 +41,11 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+
+try:
+    import dbconn
+except ImportError:  # imported as a package
+    from . import dbconn
 import sys
 import threading
 import time
@@ -48,7 +53,7 @@ from pathlib import Path
 from typing import Iterable, List, Optional
 
 _HERE   = Path(__file__).parent
-_DB_DIR = _HERE / "data"
+from config.db import DATA_DIR as _DB_DIR
 _DB_DIR.mkdir(parents=True, exist_ok=True)
 _DB_PATH = _DB_DIR / "chats.db"
 
@@ -90,7 +95,7 @@ def _now_ms() -> int:
 
 
 def _connect(path: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
+    conn = dbconn.connect(path, check_same_thread=False, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")

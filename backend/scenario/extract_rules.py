@@ -17,7 +17,7 @@ from graph_engine import VEHICLE_KEYWORDS
 # ── Lexicons ─────────────────────────────────────────────────────────────────
 
 _KIN = r"(son|daughter|kid|child|boy|girl|brother|sister|cousin|friend|father|dad|mother|mom|mum|wife|husband|" \
-       r"uncle|aunt|nephew|niece|colleague|neighbou?r|driver|employee|roommate|teenager|grandson|granddaughter)"
+       r"uncle|aunt|nephew|niece|girlfriend|boyfriend|colleague|neighbou?r|driver|employee|roommate|teenager|grandson|granddaughter|landlord)"
 _MINOR_KIN = {"son", "daughter", "kid", "child", "boy", "girl", "teenager", "grandson", "granddaughter", "nephew", "niece"}
 _VEH = r"(auto(?:\s?rickshaw)?|rickshaw|bus|truck|lorry|tanker|tempo|cab|taxi|ola|uber|rapido|car|bike|motorbike|motorcycle|" \
        r"scooter|scooty|van|jeep|suv|tractor|e-?rickshaw|two[- ]wheeler|activa)"
@@ -29,7 +29,7 @@ _OUTCOME_DEATH = re.compile(r"\b(died|dead|death|killed|passed away|fatal(ly)?|l
 _OUTCOME_GRIEVOUS = re.compile(r"\b(fractur\w*|broke (his|her|their|my) (leg|arm|hand|bone)|seriously (injured|hurt)|"
                                r"badly (injured|hurt)|icu|critical(ly)?|unconscious|head injur\w*|grievous\w*|hospitali[sz]ed)\b", re.I)
 _OUTCOME_INJURY = re.compile(r"\b(injur\w*|hurt|bleed\w*|wounded|bruis\w*|got hurt|fell (down|off)|hospital|stitches|"
-                             r"(small |minor )?cuts?|scratch\w*|sprain\w*)\b", re.I)
+                             r"(?<!\bcut )(small |minor |a |deep )cuts?(?! (us|me|him|her|them|in|off|across|through))|scratch\w*|sprain\w*)\b", re.I)
 _NO_INJURY = re.compile(r"\b((no ?one|nobody|none of us) (was |got |were )?(hurt|injured)|without (any )?injur\w*|"
                         r"no injur\w*|only (minor )?damage|nobody got hurt)\b", re.I)
 _COLLISION = re.compile(r"(?<!nearly )(?<!almost )\b(hit|hits|hitting|crash\w*|collid\w*|collision|accident|rammed|rear[- ]?ended|knocked|"
@@ -42,11 +42,11 @@ _ZONE = [("school", re.compile(r"\bschool\b", re.I)), ("hospital", re.compile(r"
          ("highway", re.compile(r"\b(highway|expressway|nh\s?\d+)\b", re.I))]
 _SPEED = re.compile(r"\b(\d{2,3})\s*(?:km/?h|kmph|kph)?\s*(?:in|on)\s*(?:a|the)?\s*(\d{2,3})\s*(?:km/?h|kmph)?\s*(?:zone|limit|road|area)?", re.I)
 _LICENCE_NONE = re.compile(r"\b(without (a |any |his |her |my |valid )?(driving )?licen[cs]e|no (driving )?licen[cs]e|"
-                           r"licen[cs]e (bhi |also )?(nahi|nahin|illa)|"
+                           r"licen[cs]e (bhi |also )?(nahi|nahin|illa|ledu|illai|nathi|chilo ?na)|"
                            r"(don'?t|doesn'?t|didn'?t|does not|did not|do not) (have|hold) (a |any )?(valid )?(driving )?licen[cs]e|"
                            r"unlicen[cs]ed|bina licen[cs]e|no dl|without dl)\b", re.I)
 _LICENCE_EXPIRED = re.compile(r"\b(expired (driving )?licen[cs]e|licen[cs]e (has |had |was )?expired)\b", re.I)
-_LICENCE_LEARNER = re.compile(r"\blearner'?s? (licen[cs]e|permit)|\bll\b", re.I)
+_LICENCE_LEARNER = re.compile(r"\blearner'?s? (licen[cs]e|permit)|\bll\b|\bl[\s-]?(board|plate)\b", re.I)
 _LICENCE_VALID = re.compile(r"\b(has|had|have|with) (a |his |her |my )?(valid )?(driving )?licen[cs]e\b", re.I)
 _PERMITTED_YES = re.compile(r"\b(borrowed|lent|gave (him|her|them) (my|the)|let (him|her|them|my \w+) (drive|ride|take)|"
                             r"with (my|the owner'?s?) permission|owner knew|knew about it|allowed (him|her|them))\b", re.I)
@@ -68,6 +68,10 @@ _OCCUPANTS = [
     (re.compile(r"\b(four|4) of us\b", re.I), 4),
     (re.compile(r"\b(me and|i and) (my )?(a )?friend\b|\btwo of us\b|\bboth of us\b", re.I), 2),
 ]
+_ALL_OF_THEM = re.compile(r"\b(neither|both|none|all|each|every one|nobody)\s+(?:of\s+)?(?:them|the\s+(?:two|three|four)|us)\b|"
+                          r"\b(?:neither|nobody)\b.{0,20}\b(?:wore|wearing|had)\b", re.I)
+_WORE_GEAR = re.compile(r"\b(?:(?:helmet|seat ?belt|belt)s?\s+(?:was |were |is )?(?:on|buckled|fastened|worn)|"
+                        r"(?:wore|wearing|buckled|fastened|had on|put on)\s+(?:my |his |her |their |a |the )?(?:helmet|seat ?belt|belt)s?)\b", re.I)
 _LIABILITY_Q = re.compile(r"\b(am i|are we|will i|would i|is he|is she|is my \w+)\b.{0,25}\b(liable|responsible|fined|charged|punished|in trouble|guilty)\b|"
                           r"\bwho (pays|will pay|has to pay|should pay|is liable|is responsible|gets fined)\b|\b(also )?liable\b|\bwho pays what\b", re.I)
 _COMPLAINT_Q = re.compile(r"\b(complain\w*|report (him|her|them|the driver)|file (a )?(case|complaint|fir))\b", re.I)
@@ -87,7 +91,8 @@ _NOISY = {"MISC_GENERAL", "EV_RESTRICTED_ZONE_VIOLATION", "HWY_STOP_ON_SHOULDER"
 # Gear and paperwork offences need an absence cue in the same clause
 # ("no helmet", "insurance expired") — "I was a passenger in the back" is not one.
 _ABSENCE = re.compile(r"(?:\b(no|not|without|off|expired|lapsed|fake|forged|missing|forgot|nahi|nahin|bina|illa|"
-                      r"never|removed|tampered|old|invalid|none|lap|standing)\b|n'?t\b)", re.I)
+                      r"never|removed|tampered|old|invalid|none|lap|standing|neither|nobody|nor|"
+                      r"didnt|dont|wasnt|cant|wont|havent|hadnt|isnt|doesnt|arent|werent)\b|n['’]t\b)", re.I)
 _ABSENCE_EXEMPT = {"DOC_UNDERAGE", "DOC_TAKING_VEHICLE_WITHOUT_AUTH", "SAFETY_NO_CHILD_RESTRAINT",
                    "SAFETY_MORE_THAN_2_ON_2W", "SAFETY_NO_CHILD_2W"}
 # Families that need their own subject word in the clause (precision guards).
@@ -189,6 +194,25 @@ def _find_actor_mentions(cl: str) -> List[Tuple[int, str, dict]]:
         out.append((m.start(), f"my {kin}", {"relation": kin, "age": int(m.group(1)), "label": f"Your {kin}"}))
     for m in re.finditer(rf"\bmy\s+(\d{{1,2}})[- ]?(?:year|yr)s?[- ]?old\b(?!\s+{_KIN})", cl, re.I):
         out.append((m.start(), "my child", {"relation": "child", "age": int(m.group(1)), "label": "Your child"}))
+    for m in re.finditer(rf"\b(?:a|an|the)\s+{_KIN}\s+(?:of|aged)\s+(\d{{1,2}})\b(?!\s*(?:km|kmph|%))", cl, re.I):
+        kin = m.group(1).lower()
+        out.append((m.start(), f"kin:{kin}", {"relation": kin, "age": int(m.group(2)), "label": f"The {kin}"}))
+    # "his 15 year old nephew" / "a 16 year old boy" — a named third party with an age
+    for m in re.finditer(rf"\b(?:his|her|their|a|an|the)\s+(\d{{1,2}})[- ]?(?:year|yr)s?[- ]?old\s+{_KIN}\b", cl, re.I):
+        if re.search(r"\bmy\s*$", cl[max(0, m.start() - 4):m.start()], re.I):
+            continue
+        kin = m.group(2).lower()
+        if any(k in (f"my {kin}", f"kin:{kin}") and a_.get("age") == int(m.group(1)) for _, k, a_ in out):
+            continue
+        out.append((m.start(), f"kin:{kin}", {"relation": kin, "age": int(m.group(1)), "label": f"The {kin}"}))
+    # "The nephew rode it …" — a repeated noun phrase stands for the person named earlier
+    mt = re.match(rf"\s*the\s+{_KIN}\b", cl, re.I)
+    if mt and not re.match(r"\s*the\s+(driver|friend)\b", cl, re.I):
+        out.append((0, f"kin:{mt.group(1).lower()}", {"relation": mt.group(1).lower(), "label": f"The {mt.group(1).lower()}"}))
+    # "our two kids", "the children": one actor standing for the group
+    for m in re.finditer(r"\b(?:the|our|my|his|her|their)\s+(?:(two|three|four|2|3|4)\s+)?(kids|children)\b", cl, re.I):
+        n = {"two": 2, "three": 3, "four": 4}.get((m.group(1) or "").lower()) or (int(m.group(1)) if (m.group(1) or "").isdigit() else 2)
+        out.append((m.start(), "kids", {"relation": "child", "roles": ["passenger"], "label": "The children", "count": n}))
     for m in re.finditer(r"\b(?:the\s+)?(?:company|firm|transport company|travels)\s+owner\b|\bmy\s+(?:boss|employer|company)\b", cl, re.I):
         out.append((m.start(), "employer", {"relation": "employer", "roles": ["owner", "employer"], "label": "The company / owner"}))
     # "my neighbour's 15 year old son" / "my friend's daughter" → the CHILD is the
@@ -213,10 +237,26 @@ def _find_actor_mentions(cl: str) -> List[Tuple[int, str, dict]]:
         kin = m0.group(1).lower()
         out.append((0, f"my {kin}", {"relation": kin, "label": f"Your {kin}"}))
     chain_owner = next((k.split("'s ")[0] for _, k, _ in out if "'s " in k), None)
+    for m in re.finditer(rf"\b(?:a|the)\s+{_KIN}'s\s+(?:\w+\s+)?{_VEH}\b", cl, re.I):
+        kin, word = m.group(1).lower(), m.group(2).lower()
+        if kin in ("driver", "landlord"):
+            continue
+        role = "rider" if _vehicle_segment(word) == "two_wheeler" else "driver"
+        out.append((m.start(), f"my {kin}", {"relation": kin, "roles": [role], "label": f"Your {kin}", "_veh": word}))
     for m in re.finditer(r"\b(?:his|her|their)\s+(father|dad|mother|mom|parents?|guardian)\b", cl, re.I):
         who = m.group(1).lower()
         label = f"The {who}" + (f" (your {chain_owner})" if chain_owner and who in ("father", "dad", "mother", "mom") else "")
         out.append((m.start(), f"parent {who}", {"relation": "parent", "roles": [], "label": label}))
+    # "my girlfriend behind me" / "my sister sitting on the back" → that person is the pillion
+    for m in re.finditer(rf"\b(?:my|his|her)\s+{_KIN}\s+(?:was\s+)?(?:sitting\s+|seated\s+)?(?:behind\s+(?:me|him|her)|on the back|as (?:a )?pillion)\b", cl, re.I):
+        kin = m.group(1).lower()
+        if kin != "friend":
+            out.append((m.start(), f"my {kin}", {"relation": kin, "roles": ["pillion"], "label": f"Your {kin}"}))
+    # "the one in front … the one behind" on a two-wheeler
+    for m in re.finditer(r"\bthe\s+(?:one|other|person|guy|girl|friend)\s+(?:in front|ahead|at the front|driving|riding)\b", cl, re.I):
+        out.append((m.start(), "front rider", {"relation": "friend", "roles": ["rider"], "label": "The rider in front"}))
+    for m in re.finditer(r"\bthe\s+(?:one|other|person|guy|girl|friend)\s+(?:behind|at the back|on the back|in the back)\b", cl, re.I):
+        out.append((m.start(), "back pillion", {"relation": "friend", "roles": ["pillion"], "label": "The pillion rider"}))
     for m in re.finditer(r"\b(?:a|the)\s+(minor|teenager|kid|boy|girl)\b(?=\s+(?:was|is|had|drove|rode|driving|riding))", cl, re.I):
         out.append((m.start(), f"minor {m.group(1).lower()}", {"relation": "other", "roles": ["driver"], "age": 17,
                                                               "label": f"The {m.group(1).lower()}"}))
@@ -245,7 +285,7 @@ def _find_actor_mentions(cl: str) -> List[Tuple[int, str, dict]]:
         role = {"pillion": "pillion", "passenger": "passenger", "pedestrian": "pedestrian",
                 "cyclist": "pedestrian", "parent": "guardian"}.get(who, who)
         out.append((m.start(), f"the {who}", {"relation": "other", "roles": [role], "label": f"The {who}"}))
-    for m in re.finditer(r"\b(?:his|her|their|my)\s+friend\s+(?:on the back|behind|riding pillion|on the pillion)\b|"
+    for m in re.finditer(r"\b(?:his|her|their|my|a|one)\s+(?:\w+\s+)?friend\s+(?:was\s+)?(?:sitting\s+|seated\s+|sat\s+)?(?:on the back|behind|riding pillion|on the pillion|as (?:a )?pillion)\b|"
                          r"\bfriend (?:on the back|behind (?:him|her|me))\b", cl, re.I):
         out.append((m.start(), "pillion friend", {"relation": "friend", "roles": ["pillion"], "label": "The pillion rider"}))
     for rx in (r"\b(?:a|an|some|the|this|that)\s+(?:young\s+|drunk\s+)?(?:guy|man|boy|lady|woman|girl|person|youngster|"
@@ -274,6 +314,19 @@ def extract(text: str) -> dict:
     # v3: "my hired driver" / "our chauffeur" are the same person as "my driver"
     full = re.sub(r"\b(hired|personal|private|paid|family|company)\s+(driver|chauffeur)\b", "driver", full, flags=re.I)
     full = re.sub(r"\bchauffeur\b", "driver", full, flags=re.I)
+    # "his nephew who rode it without a licence" → the relative clause is its own sentence about that person
+    full = re.sub(rf"\b({_KIN[1:-1] if _KIN.startswith('(') else _KIN})\s+(?:who|whom)\s+(?=(?:rode|drove|was|had|did|were|didn'?t|has|is|took|jumped|ran)\b)",
+                  lambda m_: f"{m_.group(1)}. The {m_.group(1)} ", full, flags=re.I)
+    # "I wore a helmet but she didn't" — the ellipsis is the same gear, missing, for the other person
+    full = re.sub(r"\b(wore|had|was wearing|put on|had on)\s+(?:a|an|my|his|her|the|their)?\s*(helmet|seat ?belt|belt)s?\s*,?\s*(?:but|and)\s+"
+                  r"(he|she|they|\w+)\s+(?:didn'?t|did not|hadn'?t|had not|wasn'?t|was not|never)\b(?:\s+(?:wear|have|put on|use|had))?(?:\s+(?:one|it|any))?",
+                  lambda m_: f"{m_.group(1)} a {m_.group(2)}. {m_.group(3)} had no {m_.group(2)}", full, flags=re.I)
+    # "my brother and his friend were on a bike" is one subject, not two clauses
+    full = re.sub(r"(^|[.;!?]\s+)((?:my|his|her|the|our|a)\s+\w+)\s+and\s+(?=(?:my|his|her|their|the|a)\b)", r"\1\2 & ", full, flags=re.I)
+    # "…without a helmet and my mother also had none" → "had no helmet"
+    _gear_seen = re.findall(r"\b(helmet|seat ?belt)s?\b", full, re.I)
+    if _gear_seen:
+        full = re.sub(r"\b(had|wore|has|have)\s+none\b", lambda m_: f"{m_.group(1)} no {_gear_seen[0].lower()}", full, flags=re.I)
     # slang kin words and the commonest misspellings (v3 hold-out)
     full = re.sub(r"\b(my|mera|mere|meri|en|naa)\s+(bro|bruh|bhai|bhaiya|anna|thambi|annan)\b", "my brother", full, flags=re.I)
     full = re.sub(r"\b(my|mera|mere|meri|en|naa)\s+(sis|didi|akka|behen|thangachi|chechi)\b", "my sister", full, flags=re.I)
@@ -346,7 +399,19 @@ def extract(text: str) -> dict:
     last_other: Optional[str] = None
     group_mode = False
 
+    _NUMW = {"two": 2, "three": 3, "four": 4, "2": 2, "3": 3, "4": 4}
     for cl in clauses:
+        # "only the driver had a seat belt": everyone else on board had none
+        if self_a and re.search(r"\bonly (?:the |my \w+ the )?driver (?:had|wore|was wearing)\b[^.]*?\b(?:seat ?belt|belt)", cl, re.I):
+            self_a["roles"] = ["passenger"]
+            b.events.append(_ev(b, self_a["id"], ["SAFETY_NO_SEATBELT_PASSENGER"], cl))
+            nm = re.search(r"\b(two|three|four|[234])\s+(?:friends?|cousins?|colleagues?|people|of us)\b", full, re.I)
+            others = (_NUMW.get(nm.group(1).lower(), 2) - 1) if nm else 0     # "two friends and I": one of them drives
+            if others > 0:
+                oth = b.actor("other passengers", relation="friend", roles=["passenger"],
+                              label="Your other friend" if others == 1 else "Your other friends", count=others)
+                b.events.append(_ev(b, oth["id"], ["SAFETY_NO_SEATBELT_PASSENGER"], cl))
+            continue
         mentions = _find_actor_mentions(cl)
         clause_subject = None
         for pos, key, attrs in mentions:
@@ -370,10 +435,11 @@ def extract(text: str) -> dict:
                 if host and host["id"] != a["id"] and not a.get("vehicle"):
                     a["vehicle"] = host.get("vehicle")
                     a["is_victim"] = a["is_victim"] or host.get("is_victim", False)
-            last_other = a["id"]
             before = cl[max(0, pos - 18):pos].lower()
             possessive = pos > 3 and bool(re.match(r"(my|his|her)\s+\w+'s", cl[pos:pos + 30].lower()))
             is_object = possessive or bool(re.search(r"\b(hit|rammed|knocked|into|over|with|to|let|gave|helped|saw|and|behind|pillion was|was)\s*$", before))
+            if not (is_object and last_other):       # "his father's bike" / "with his friend" ≠ who "he" is next
+                last_other = a["id"]
             # "hit my mom" / "knocked down an old man" → that person is the victim
             if a["relation"] != "self" and re.search(r"\b(hit|rammed|knocked(?: down)?|ran over|run over|ran into|crashed into|bumped(?: into)?)\s*$", before):
                 a["is_victim"] = True
@@ -423,7 +489,8 @@ def extract(text: str) -> dict:
             # "he is 16" / "aged 16" about the clause subject; "our 2 year old" is a different person
             ytxt = age.group(0)
             pre = cl[max(0, age.start() - 12):age.start()].lower()
-            if re.search(r"\b(our|my|a|an|his|her|their)\s*$", pre) and age.group(2):
+            if re.search(r"\b(our|my|a|an|his|her|their)\s*$", pre) and age.group(2) \
+                    and not any(k.startswith("kin:") for _, k, _ in mentions):
                 kid = b.actor(f"child {age.group(2)}", relation="child", label="The child", age=int(age.group(2)))
                 if re.search(r"\b(lap|front seat|back seat|seat|in the car)\b", cl, re.I):
                     kid["roles"] = kid["roles"] or ["passenger"]
@@ -439,13 +506,13 @@ def extract(text: str) -> dict:
             actor["licence"] = "expired"
         elif _LICENCE_LEARNER.search(cl):
             actor["licence"] = "learner"
-        elif _LICENCE_VALID.search(cl) and not re.search(r"\bnot?\b", cl, re.I):
+        elif _LICENCE_VALID.search(cl) and not re.search(r"\b(not?|nobody|no[\s-]?one|none)\b", cl, re.I):
             actor["licence"] = "valid"
 
         # vehicles -----------------------------------------------------------
         lent_vehicle = False
         lm = re.search(rf"\b(?:let|allowed|gave|lent)\b[^.]{{0,40}}?\b(?:take|drive|ride|use|to)?\s*(?:my|the|our|his|her)?\s*{_VEH}\b", cl, re.I)
-        if lm and actor["relation"] == "self":
+        if lm and (actor["relation"] == "self" or any(k.startswith("kin:") for _, k, _ in mentions)):
             taker = next((b.get(b._key[k]) for _, k, _ in mentions if b._key.get(k) and b._key[k] != actor["id"]), None)
             if taker:
                 word = lm.group(lm.lastindex).lower()
@@ -453,9 +520,16 @@ def extract(text: str) -> dict:
                     taker["vehicle"] = b.vehicle(_vehicle_segment(word), owner=actor["id"], label=word)["id"]
                 taker["roles"] = taker["roles"] or ["rider" if _vehicle_segment(word) == "two_wheeler" else "driver"]
                 lent_vehicle = True
+                if actor["relation"] != "self" and not actor["roles"]:
+                    actor["roles"] = ["owner"]       # "my uncle lent his scooter to …": he owns it, he is not riding
         for pm in re.finditer(rf"\bmy\s+{_KIN}'s\s+(?:\w+\s+)?{_VEH}\b", cl, re.I):
             kin, word = pm.group(1).lower(), pm.group(2).lower()
             owner_a = b.actor(f"my {kin}", relation=kin, label=f"Your {kin}")
+            if not actor.get("vehicle") and actor["id"] != owner_a["id"]:
+                actor["vehicle"] = b.vehicle(_vehicle_segment(word), owner=owner_a["id"], label=word)["id"]
+        for pm in re.finditer(rf"\b(?:his|her|their)\s+(father|dad|mother|mom|guardian)'?s\s+(?:\w+\s+)?{_VEH}\b", cl, re.I):
+            kin, word = pm.group(1).lower(), pm.group(2).lower()
+            owner_a = b.actor(f"parent {kin}", relation="parent", roles=["owner"], label=f"The {kin}")
             if not actor.get("vehicle") and actor["id"] != owner_a["id"]:
                 actor["vehicle"] = b.vehicle(_vehicle_segment(word), owner=owner_a["id"], label=word)["id"]
         for vm in ([] if lent_vehicle else re.finditer(rf"\b(my|his|her|their|our|a|an|the|one|same|two|both)?\s*{_VEH}s?\b", cl, re.I)):
@@ -497,16 +571,21 @@ def extract(text: str) -> dict:
             if actor["relation"] == "self" or not self_a:
                 actor["roles"] = ["rider"]
                 actor["_inferred_role"] = True
+            elif not re.search(r"\b(i|i'm|im|i've|i'd|me|myself|we|us|our)\b", full, re.I):
+                # the narrator isn't on the vehicle ("my brother and his friend were on a bike")
+                actor["roles"] = ["pillion"] if any("rider" in x["roles"] and x["vehicle"] == actor.get("vehicle")
+                                                    for x in b.actors if x is not actor) else ["rider"]
             else:
                 actor["roles"] = ["pillion"]          # "my kid on my bike" = pillion; you ride
                 if not self_a["roles"]:
                     self_a["roles"] = ["rider"]
                     self_a["vehicle"] = self_a.get("vehicle") or actor.get("vehicle")
+        _pillion_named = any("pillion" in (b.get(b._key[k]) or {}).get("roles", []) for _, k, _ in mentions if b._key.get(k))
         if re.search(r"\b(behind (me|him|her)|on the back|pillion)\b", cl, re.I) and actor["relation"] != "self" \
-                and not actor["roles"]:
+                and not actor["roles"] and not _pillion_named:
             actor["roles"] = ["pillion"]
-        elif re.search(r"\b(back seat|rear seat|in the back|front seat|in front|sitting|sat)\b", cl, re.I) \
-                and actor["relation"] != "self" and not actor["roles"]:
+        elif re.search(r"\b(back seat|rear seat|in the back|front (passenger )?seat|in front|sitting|sat)\b", cl, re.I) \
+                and actor["relation"] != "self" and not actor["roles"] and not _pillion_named:
             actor["roles"] = ["passenger"]
         if re.search(r"\b(bi)?cycl(e|ing|ist)\b", cl, re.I) and not re.search(r"motor\s?cycl", cl, re.I) \
                 and not re.search(r"\b(bike|scooter|scooty|car|auto)\b", cl, re.I):
@@ -515,6 +594,8 @@ def extract(text: str) -> dict:
         if re.search(r"\b(hit|rammed|knocked|crashed into|ran into|bumped|dashed)\s+(him|her|them)\b", cl, re.I) \
                 and actor["relation"] not in ("self", "other") and not (set(actor["roles"]) & {"driver"}):
             actor["is_victim"] = True
+        if actor["relation"] == "self" and re.search(r"\bi (was|am) (asleep|sleeping|dozing|napping)\b.{0,25}\b(back|rear|passenger)", cl, re.I):
+            actor["roles"] = ["passenger"]
         if actor["relation"] == "self" and re.search(r"\b(i was|i sat|sitting) (a passenger|in the (passenger|front|back) seat|next to (him|her)|in the back)\b", cl, re.I):
             actor["roles"] = ["passenger"]
         if _VICTIM_CLAUSE.search(cl) and self_a:
@@ -538,6 +619,8 @@ def extract(text: str) -> dict:
         if _DAMAGE.search(cl) and (facts.get("collision") or _COLLISION.search(full)):
             continue
         ranked = [(c, s) for c, s in res.resolve(cl) if c not in _NOISY]
+        if _WORE_GEAR.search(cl) and not _ABSENCE.search(cl):      # "with my seat belt on" is not an offence
+            ranked = [(c, s_) for c, s_ in ranked if c not in _HELMET_CODES | _SEATBELT_CODES | {"SAFETY_NO_CHILD_RESTRAINT", "SAFETY_NO_CHILD_2W"}]
         if not _ABSENCE.search(cl):
             from scenario.kb import get_kb as _gk
             ranked = [(c, s) for c, s in ranked if _gk().violation(c).get("grp") not in _NEEDS_ABSENCE_GROUPS
@@ -645,6 +728,32 @@ def extract(text: str) -> dict:
             codes = [c for c in codes if not c.startswith("SPEED_") or c == "SPEED_GOVERNOR_TAMPER"]
         if "COMM_REFUSAL" in codes and re.search(r"\b(ola|uber|rapido|app|booking|booked)\b", full, re.I):
             codes = ["COMM_RIDE_HAILING_REFUSAL" if c == "COMM_REFUSAL" else c for c in codes]
+        if codes and _ALL_OF_THEM.search(cl):
+            spread = [c for c in codes if c in _HELMET_CODES | _SEATBELT_CODES]
+            veh_id = actor.get("vehicle")
+            veh_seg = (b.vget(veh_id) or {}).get("segment")
+            mates = []
+            for x in b.actors:
+                if x.get("is_victim") or x["relation"] == "employer":
+                    continue
+                same = x.get("vehicle") == veh_id or (x.get("vehicle") is None and bool(set(x["roles"]) & {"pillion", "passenger"}))
+                role = set(x["roles"]) & {"rider", "driver", "pillion", "passenger"}
+                if same and (role or x["id"] == actor["id"]):
+                    mates.append((x, role or ({"rider"} if veh_seg == "two_wheeler" else {"driver"})))
+            if spread and len(mates) > 1:
+                for x, role in mates:
+                    mapped = []
+                    for c in spread:
+                        if c in _HELMET_CODES:
+                            mapped.append("SAFETY_NO_HELMET_PILLION" if "pillion" in role else "SAFETY_NO_HELMET_RIDER")
+                        elif "passenger" in role or "pillion" in role:
+                            mapped.append("SAFETY_NO_SEATBELT_PASSENGER")
+                        else:
+                            mapped.append("SAFETY_NO_SEATBELT_DRIVER")
+                    if "pillion" in role and veh_id and not x.get("vehicle"):
+                        x["vehicle"] = veh_id
+                    b.events.append(_ev(b, x["id"], list(dict.fromkeys(mapped)), cl))
+                codes = [c for c in codes if c not in spread]
         if codes:
             b.events.append(_ev(b, subject, codes, cl))
 

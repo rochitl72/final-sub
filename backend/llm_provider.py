@@ -4,14 +4,12 @@ llm_provider.py — which LLM DriveLegal talks to
 
 DriveLegal never lets an LLM decide a fine: the model only (a) reads a story
 into JSON, (b) writes a one-line lead, (c) answers open questions that are then
-grounded, and (d) translates when Sarvam can't. All of those go through
+grounded, and (d) nothing else — translation is the separate Bhashini service. All of those go through
 `chat()` here, so switching the model is a configuration change.
 
 Providers
 ---------
-LLM_PROVIDER=ollama   self-hosted Ollama (e.g. the org server)  ← production
-LLM_PROVIDER=groq     Groq cloud (previous default)
-(unset)               ollama when OLLAMA_URL is set, else groq
+Self-hosted Ollama (the org server) is the only provider; LLM_PROVIDER is ignored.
 
 Ollama settings (all optional except the URL)
 ---------------------------------------------
@@ -68,14 +66,13 @@ class LLMOfflineError(Exception):
 # ── configuration ────────────────────────────────────────────────────────────
 
 def provider() -> str:
-    p = os.environ.get("LLM_PROVIDER", "").strip().lower()
-    if p in ("ollama", "groq"):
-        return p
-    return "ollama" if os.environ.get("OLLAMA_URL", "").strip() else "groq"
+    """Ollama only. Groq/Sarvam were removed: the LLM of record is the org's Ollama
+    server, so no code path can silently send a query to an external AI service."""
+    return "ollama"
 
 
 def ollama_base() -> str:
-    url = os.environ.get("OLLAMA_URL", "").strip().rstrip("/")
+    url = (os.environ.get("OLLAMA_URL", "").strip() or "http://127.0.0.1:11435").rstrip("/")
     # accept the full endpoint the org gave ("…/api/generate") as well as the base
     return re.sub(r"/api/(generate|chat|tags)$", "", url)
 

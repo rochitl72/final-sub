@@ -113,6 +113,45 @@ export interface SessionState {
 }
 
 export interface Chip { id: string; label: string }
+
+/** Full violation catalogue entry (OffencePicker). */
+export interface ViolationEntry {
+  code: string;
+  name: string;
+  group: string | null;
+  group_label: string | null;
+  severity: string | null;
+  aliases: string[];
+  vehicle_applicability: string[];
+  section_status?: string | null;
+}
+
+/** Full vehicle_class row (VehiclePicker) — more precise than the 5-segment
+ * `vehicles` catalogue: picking one sets the exact fine_class the citizen
+ * has, instead of one representative class per segment. */
+export interface VehicleClassEntry {
+  code: string;
+  name: string;
+  segment: string;
+  subtype: string | null;
+  fine_class: string | null;
+  dl_class: string | null;
+  aliases: string[];
+  use: string | null;
+  permit_required: boolean | null;
+  min_age_years: number | null;
+  engine_cc_max: number | null;
+  gvw_kg_max: number | null;
+}
+
+/** Generic scenario-level fact (FactChips) — actor.age, actor.licence, ... */
+export interface FactEntry {
+  name: string;
+  type: string;
+  values: unknown;
+  question: string | null;
+  chips: { label: string; value: unknown }[] | null;
+}
 export interface DetailRow { label: string; value: string }
 export interface Explanation {
   violation_matched?: string;
@@ -177,6 +216,35 @@ export interface TurnResponse {
 
 export interface HistoryMessage { role: 'user' | 'assistant' | 'system'; content: string; created_at: number; payload?: any }
 
+// ─── Describe-and-review (free text → editable case file) ──────────────────
+
+export interface DraftActor {
+  id: string;
+  label: string;
+  relation: string | null;
+  roles: string[];
+  age: number | null;
+  licence: string | null;
+  is_victim: boolean;
+  vehicle: { id: string; segment: string | null; label: string | null } | null;
+}
+
+export interface DraftEvent {
+  id: string;
+  actor_id: string;
+  actor_label: string;
+  offences: { code: string; name: string }[];
+  text: string | null;
+}
+
+export interface DraftSummary {
+  actors: DraftActor[];
+  events: DraftEvent[];
+  facts: Record<string, unknown>;
+  text: string;
+  has_content: boolean;
+}
+
 // ─── Auth ───────────────────────────────────────────────────────────────────
 
 export const authApi = {
@@ -207,7 +275,31 @@ function turnBody(extra: Record<string, unknown> = {}) {
   return body;
 }
 
+export interface ContestGround { id: string; label: string; suggested: boolean }
+export interface ContestLetterParams {
+  groundIds: string[];
+  otherText?: string;
+  citizenName?: string;
+  vehicleNumber?: string;
+  challanNumber?: string;
+  challanDate?: string;
+  address?: string;
+}
+export interface ContestLetterResult {
+  letter_text: string;
+  violation_code: string | null;
+  violation_name: string | null;
+  compoundable: boolean | null;
+  non_compoundable_warning: string | null;
+  grounds_used: string[];
+  disclaimer: string;
+}
+
 export const dialogApi = {
+  /** Explicit slot set — used by the Case Builder's pickers to drive the
+   * session deterministically (no keyword matching, no LLM). */
+  setSlot: async (sessionId: string, slot: string, value: string) =>
+    (await api.post<TurnResponse>(`/api/session/${sessionId}/slot`, { slot, value })).data,
   turn: async (sessionId: string, message?: string, chipId?: string) => {
     const body = turnBody();
     if (message) body.message = message;
@@ -230,6 +322,49 @@ export const dialogApi = {
     (await api.post<TurnResponse>(`/api/session/${sessionId}/geo/manual`, params)).data,
   revertLocation: async (sessionId: string) =>
     (await api.post<TurnResponse>(`/api/session/${sessionId}/revert_location`)).data,
+  /** Free text → draft scene, for review before committing to an answer. */
+  describe: async (sessionId: string, text: string) =>
+    (await api.post<DraftSummary>(`/api/session/${sessionId}/describe`, { text })).data,
+  describeUpdate: async (sessionId: string, params: { addText?: string; removeEventIds?: string[] }) =>
+    (await api.post<DraftSummary>(`/api/session/${sessionId}/describe/update`, {
+      add_text: params.addText, remove_event_ids: params.removeEventIds,
+    })).data,
+  describeCommit: async (sessionId: string) =>
+    (await api.post<TurnResponse>(`/api/session/${sessionId}/describe/commit`)).data,
+  /** Case Builder's pick-based path: given the offence + vehicle just picked,
+   * ask whether that specific offence depends on a fact the picks don't
+   * already cover (did the driver flee, day or night, how many on it, ...).
+   * Returns null when there's nothing extra to ask — callers should keep
+   * showing their own already-computed fine card in that case. */
+  pickedCase: async (sessionId: string, violationCode: string, vehicleClassCode?: string): Promise<TurnResponse | null> => {
+    try {
+      return (await api.post<TurnResponse>(`/api/session/${sessionId}/case/picked`, {
+        violation_code: violationCode, vehicle_class_code: vehicleClassCode,
+      })).data;
+    } catch (e: any) {
+      if (e?.response?.status === 404) return null;
+      throw e;
+    }
+  },
+  /** Contest-letter grounds catalog for this session's own fine; `suggested`
+   * is decided server-side from the fine's own verify_status, never by the
+   * client. */
+  contestGrounds: async (sessionId: string): Promise<{ grounds: ContestGround[] }> =>
+    (await api.get<{ grounds: ContestGround[] }>(`/api/session/${sessionId}/contest_letter/grounds`)).data,
+  /** Generate a draft contest/representation letter for the fine already
+   * computed on this session. Only identity details + chosen grounds are
+   * sent — fine amounts, section, verify_status etc. are never trusted from
+   * the client and are re-read server-side from the session's own fine_card. */
+  contestLetter: async (sessionId: string, params: ContestLetterParams): Promise<ContestLetterResult> =>
+    (await api.post<ContestLetterResult>(`/api/session/${sessionId}/contest_letter`, {
+      ground_ids: params.groundIds,
+      other_text: params.otherText,
+      citizen_name: params.citizenName,
+      vehicle_number: params.vehicleNumber,
+      challan_number: params.challanNumber,
+      challan_date: params.challanDate,
+      address: params.address,
+    })).data,
 };
 
 // ─── Catalogs (offline-cached) ──────────────────────────────────────────────
@@ -251,6 +386,15 @@ export const catalogsApi = {
   vehicles: () => cached('vehicles', async () => (await api.get<{ vehicles: unknown[] }>('/api/catalogs/vehicles')).data.vehicles),
   violationCategories: () =>
     cached('violation_categories', async () => (await api.get<{ categories: unknown[] }>('/api/catalogs/violation_categories')).data.categories),
+  /** Full 131-violation / 530-alias catalogue for the Case Builder's OffencePicker. */
+  violations: () =>
+    cached('violations_full', async () => (await api.get<{ violations: ViolationEntry[] }>('/api/catalogs/violations')).data.violations),
+  /** All 26 vehicle_class rows for the Case Builder's VehiclePicker. */
+  vehicleClasses: () =>
+    cached('vehicle_classes_full', async () => (await api.get<{ vehicle_classes: VehicleClassEntry[] }>('/api/catalogs/vehicle_classes')).data.vehicle_classes),
+  /** The 12 generic scenario-level facts for the Case Builder's FactChips. */
+  facts: () =>
+    cached('facts_full', async () => (await api.get<{ facts: FactEntry[] }>('/api/catalogs/facts')).data.facts),
   /** Pre-fetch everything the app needs offline. */
   warmup: async () => {
     try { await Promise.all([catalogsApi.states(), catalogsApi.vehicles(), catalogsApi.violationCategories()]); } catch { /* offline */ }
@@ -263,10 +407,9 @@ export interface HealthStatus {
   app?: string;
   status?: string;
   ready: boolean;
-  groq_ok: boolean;
   llm_ok?: boolean;
   llm_provider?: string;
-  sarvam_ok?: boolean;
+  translator_ok?: boolean;
   model?: string;
 }
 
@@ -275,7 +418,7 @@ export const healthApi = {
     try {
       return (await api.get<HealthStatus>('/api/health', { timeout: 3000 })).data;
     } catch {
-      return { status: 'error', ready: false, groq_ok: false, sarvam_ok: false };
+      return { status: 'error', ready: false, llm_ok: false, translator_ok: false };
     }
   },
 };

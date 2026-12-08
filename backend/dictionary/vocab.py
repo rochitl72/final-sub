@@ -16,11 +16,19 @@ NEG = [
     r"no", r"not", r"never", r"without", r"didn'?t", r"did not", r"don'?t", r"doesn'?t", r"wasn'?t", r"weren'?t",
     r"hadn'?t", r"isn'?t", r"aren'?t", r"haven'?t", r"forgot to", r"failed to", r"lacking", r"missing",
     r"expired", r"lapsed", r"invalid",
+    # quantified negation: "neither of them wore a helmet", "nobody had a belt", "none of us"
+    r"neither", r"nobody", r"no one", r"none of (?:them|us|the)", r"not one", r"nor",
     # Hindi / Hinglish / Punjabi / Marathi / Gujarati / Odia
     r"nahi", r"nahin", r"nai", r"bina", r"nathi", r"nathili", r"नहीं", r"बिना",
     # Tamil / Telugu / Kannada / Malayalam / Bengali
     r"illa", r"illai", r"podala", r"podalai", r"ledu", r"koledu", r"haakilla", r"vechilla", r"illya",
     r"chhara", r"chara", r"இல்லை", r"போடவில்லை",
+    # Bengali bare negator ("chilo na" = "wasn't there")
+    r"\bna\b",
+    # Telugu negated-verb compounds ("pettukoledu" = didn't wear/put on) —
+    # the leading "pettu/wear" stem already fires the PRED, so the compound
+    # itself must also fire NEG or the clause never carries negation.
+    r"pettukoledu", r"pettuko?ledu",
 ]
 
 TERMS = {
@@ -82,7 +90,7 @@ TERMS = {
     "headlight": [r"head ?lights?", r"head ?lamps?"],
     "aho": [r"\baho\b", r"always headlight on", r"\bdrl\b"],
     "mirror": [r"(rear[- ]?view )?mirrors?"],
-    "reflector": [r"reflectors?", r"tail ?(lamp|light)"],
+    "reflector": [r"reflectors?", r"reflective tapes?", r"tail ?(lamp|light)"],
     "structure": [r"chassis", r"engine (swap|change)", r"(body )?colou?r change", r"structural", r"modified (body|chassis)"],
     "airbag": [r"air ?bags?"],
     "adas": [r"\badas\b", r"lane assist", r"automatic (emergency )?braking"],
@@ -120,7 +128,7 @@ PREDS = {
     "headphones": [r"head ?phones?", r"ear ?phones?", r"ear ?buds?", r"air ?pods?"],
     "eat": [r"\beat\w*", r"\bate\b", r"makeup", r"make-up", r"shav\w*", r"comb\w*", r"groom\w*"],
     "drink": [r"drunk", r"drink\w*", r"alcohol", r"liquor", r"beer", r"whisky", r"daaru", r"daru", r"sharab\w*", r"pi ?ke", r"pee ?ke",
-              r"tipsy", r"under the influence", r"🍺", r"🍻", r"🥃", r"🍷"],
+              r"tipsy", r"under the influence", r"नशे", r"नशा", r"🍺", r"🍻", r"🥃", r"🍷"],
     "drug": [r"drugs?", r"ganja", r"weed", r"high on", r"stoned"],
     "refuse_test": [r"refus\w*.{0,20}(breath|alcohol|blood|test|breathalyser|breathalyzer)", r"(breath|blood).{0,20}test.{0,20}refus\w*"],
     "speed": [r"speed\w*", r"over ?speed\w*", r"too fast", r"kmph", r"km/?h", r"mph", r"\d{2,3} in (a|the)? ?\d{2,3}"],

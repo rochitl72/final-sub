@@ -120,10 +120,10 @@ export function LocationModal({ open, initialTab = 'gps', onClose, onManual, onP
           {!gps ? (
             <>
               <div className="flex flex-col items-center gap-3 py-5 text-center">
-                <span className="flex h-20 w-20 items-center justify-center rounded-full border border-brand/40 bg-[radial-gradient(circle,rgba(37,99,235,0.28),rgba(37,99,235,0.04))] text-brand-pale">
+                <span className="flex h-20 w-20 items-center justify-center rounded-full border border-brand/40 bg-brand/15 text-brand-pale">
                   <Crosshair size={34} />
                 </span>
-                <div className="text-[17px] font-bold text-white">Detect my location</div>
+                <div className="text-[15px] font-bold text-white">Detect my location</div>
                 <p className="max-w-sm text-sm leading-relaxed text-mist-soft">Uses this device's location to find your state and city, so fines follow local rules.</p>
               </div>
               {gpsError && <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">{gpsError}</p>}
@@ -198,7 +198,7 @@ export function LocationModal({ open, initialTab = 'gps', onClose, onManual, onP
                 <div className="flex items-center justify-center gap-2 py-10 text-sm text-mist-soft"><Loader2 size={16} className="animate-spin" /> Loading states…</div>
               ) : (
                 stateList.map((st) => (
-                  <button key={st.code} type="button" onClick={() => pickState(st)} className="flex w-full items-center justify-between border-b border-navy-border/70 px-2 py-3 text-left text-[15px] text-mist hover:bg-white/[0.03] hover:text-white">
+                  <button key={st.code} type="button" onClick={() => pickState(st)} className="flex w-full items-center justify-between border-b border-navy-border/70 px-2 py-3 text-left text-[13.5px] text-mist hover:bg-white/[0.03] hover:text-white">
                     {st.name} <ChevronRight size={17} className="text-mist-dim" />
                   </button>
                 ))
@@ -208,12 +208,12 @@ export function LocationModal({ open, initialTab = 'gps', onClose, onManual, onP
                 <button type="button" onClick={() => { setSel(null); setCities(null); setQuery(''); }} className="mb-1 flex w-full items-center gap-1.5 rounded-lg bg-brand/10 px-2 py-2.5 text-sm font-semibold text-brand-pale">
                   <ChevronLeft size={16} /> All states
                 </button>
-                <button type="button" onClick={() => { onManual(sel.code, undefined, sel.name); onClose(); }} className="flex w-full items-center justify-between border-b border-navy-border/70 px-2 py-3 text-left text-[15px] text-brand-pale hover:bg-white/[0.03]">
+                <button type="button" onClick={() => { onManual(sel.code, undefined, sel.name); onClose(); }} className="flex w-full items-center justify-between border-b border-navy-border/70 px-2 py-3 text-left text-[13.5px] text-brand-pale hover:bg-white/[0.03]">
                   {sel.name} (whole state) <Check size={17} />
                 </button>
                 {cities === null && <div className="flex justify-center py-6"><Loader2 size={18} className="animate-spin text-brand" /></div>}
                 {cityList?.map((c) => (
-                  <button key={c.code} type="button" onClick={() => { onManual(sel.code, c.code, `${c.name}, ${sel.name}`); onClose(); }} className="flex w-full items-center justify-between border-b border-navy-border/70 px-2 py-3 text-left text-[15px] text-mist hover:bg-white/[0.03] hover:text-white">
+                  <button key={c.code} type="button" onClick={() => { onManual(sel.code, c.code, `${c.name}, ${sel.name}`); onClose(); }} className="flex w-full items-center justify-between border-b border-navy-border/70 px-2 py-3 text-left text-[13.5px] text-mist hover:bg-white/[0.03] hover:text-white">
                     {c.name} <ChevronRight size={17} className="text-mist-dim" />
                   </button>
                 ))}

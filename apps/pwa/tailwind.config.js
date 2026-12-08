@@ -1,23 +1,25 @@
-/** DriveLegal design tokens — same palette as the original app (midnight black · deep navy · blue). */
+/** DriveLegal design tokens -- CSS variables so one class works in light and dark (see index.css). */
 /** @type {import('tailwindcss').Config} */
+const v = (n) => `rgb(var(--${n}) / <alpha-value>)`;
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        ink: '#000000',
-        navy: { DEFAULT: '#050d1f', mid: '#0a1628', light: '#0f2040', card: '#0d1e3d', border: '#1a3a6b' },
-        brand: { DEFAULT: '#2563eb', dark: '#1a4fa8', light: '#3b82f6', pale: '#60a5fa' },
-        mist: { DEFAULT: '#c8d3e8', soft: '#8899bb', dim: '#4a5568' },
-        accent: '#06b6d4',
+        ink: v('ink'),
+        navy: { DEFAULT: v('navy'), mid: v('navy-mid'), light: v('navy-light'), card: v('navy-card'), border: v('navy-border') },
+        brand: { DEFAULT: v('brand'), dark: v('brand-dark'), light: v('brand-light'), pale: v('brand-pale') },
+        mist: { DEFAULT: v('mist'), soft: v('mist-soft'), dim: v('mist-dim') },
+        accent: v('accent'),
       },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Noto Sans', 'sans-serif'],
+        display: ['"Source Serif 4"', 'Georgia', 'Cambria', 'serif'],
       },
       boxShadow: {
-        glow: '0 0 24px rgba(37,99,235,0.40)',
-        'glow-lg': '0 0 36px rgba(59,130,246,0.55)',
-        card: '0 6px 24px rgba(37,99,235,0.15)',
+        glow: '0 0 24px rgb(var(--brand) / 0.40)',
+        'glow-lg': '0 0 36px rgb(var(--brand-light) / 0.55)',
+        card: '0 6px 24px rgb(var(--brand) / 0.15)',
       },
       keyframes: {
         rise: { from: { opacity: '0', transform: 'translateY(8px)' }, to: { opacity: '1', transform: 'none' } },
@@ -27,6 +29,7 @@ export default {
         dot: { '0%,80%,100%': { opacity: '0.3' }, '40%': { opacity: '1' } },
         sheet: { from: { transform: 'translateY(100%)' }, to: { transform: 'none' } },
         pop: { from: { opacity: '0', transform: 'scale(0.96)' }, to: { opacity: '1', transform: 'none' } },
+        drift: { '0%': { transform: 'translate(0,0)' }, '100%': { transform: 'translate(-36px,-26px)' } },
       },
       animation: {
         rise: 'rise .28s ease-out both',
@@ -36,6 +39,7 @@ export default {
         dot: 'dot 1.2s infinite ease-in-out',
         sheet: 'sheet .28s cubic-bezier(.2,.8,.2,1) both',
         pop: 'pop .2s ease-out both',
+        drift: 'drift 20s ease-in-out infinite alternate',
       },
     },
   },

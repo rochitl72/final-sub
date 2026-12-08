@@ -39,7 +39,7 @@ export function Sheet({ open, onClose, title, icon, children, width = 'max-w-xl'
       <div
         className={cx(
           'relative flex w-full flex-col overflow-hidden border border-navy-border',
-          'bg-[linear-gradient(180deg,rgba(8,18,45,0.99),rgba(4,10,24,1))]',
+          'bg-sheet',
           desktop ? cx(width, 'max-h-[88vh] animate-pop rounded-3xl') : 'max-h-[92dvh] animate-sheet rounded-t-3xl border-b-0',
         )}
       >

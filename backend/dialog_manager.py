@@ -1548,6 +1548,24 @@ class DialogManager:
             s["pending_slot"] = None
             return self.next_turn(s)
 
+        if slot == "vehicle_class_code":
+            # Precise pick from the full 26-row vehicle_class catalogue (Case
+            # Builder's VehiclePicker). Unlike the 5-bucket `vehicle_segment`
+            # slot above — which always collapses to one representative
+            # fine_class per segment (SEGMENT_FINE_CLASS) and can silently
+            # pick the wrong penalty bracket for a violation whose fine
+            # genuinely varies within a segment (confirmed for
+            # SAFETY_NO_SEATBELT_DRIVER, SPEED_OVER_LMV, SPEED_OVER_MMV_HMV,
+            # OVERLOAD_GOODS_WEIGHT) — this sets the exact fine_class the
+            # citizen actually has.
+            node = self.engine.nodes.get(f"veh:{value}")
+            if node and node.get("type") == "vehicle":
+                s["vehicle_segment"]    = node.get("segment")
+                s["vehicle_fine_class"] = node.get("fine_class") or SEGMENT_FINE_CLASS.get(node.get("segment"))
+                s["vehicle_type"]       = node.get("name") or SEGMENT_LABEL.get(node.get("segment"), value)
+            s["pending_slot"] = None
+            return self.next_turn(s)
+
         if slot == "violation_category":
             groups = {g["id"] for g in self.catalogs.violation_categories()}
             if value in groups:

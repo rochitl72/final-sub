@@ -31,7 +31,7 @@ export function FineCard({ card, detailTable }: { card: FineCardData; detailTabl
           <Scale size={18} className="text-white" />
         </span>
         <div className="min-w-0">
-          <div className="text-[17px] font-bold leading-snug text-white">{card.violation_name || card.violation_code}</div>
+          <div className="text-[15px] font-bold leading-snug text-white">{card.violation_name || card.violation_code}</div>
           {section && <div className="mt-0.5 text-sm text-accent">Section {section}</div>}
         </div>
       </div>
@@ -59,7 +59,7 @@ export function FineCard({ card, detailTable }: { card: FineCardData; detailTabl
               return (
                 <div key={`${r.label}-${i}`} className="flex items-baseline justify-between gap-4">
                   <dt className="text-sm text-mist">{r.label}</dt>
-                  <dd className={cx('text-right font-semibold', hi ? 'text-xl font-extrabold text-accent' : 'text-[15px] text-mist')}>{r.value}</dd>
+                  <dd className={cx('text-right font-semibold', hi ? 'text-xl font-extrabold text-accent' : 'text-[13.5px] text-mist')}>{r.value}</dd>
                 </div>
               );
             })}

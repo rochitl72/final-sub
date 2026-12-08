@@ -49,6 +49,29 @@ _BUYER = R(r"\b(the )?(new owner|buyer|person (i|we) sold it to|guy who bought i
 NOTE_SOLD = ("If the RC was never transferred, you may still be the **registered owner on paper** — complete the transfer "
              "(MV Act s.50, Forms 29/30 at the RTO) so notices and challans stop reaching you. The offence itself is the "
              "driver's, not yours.")
+
+# A narrower case than _sold_vehicle(): no offence is narrated at all, no buyer is
+# named — just a challan for a vehicle the person says they no longer own ("I don't
+# own it anymore" / "no longer own", not necessarily "sold"). There's nothing to
+# reassign an event to here (there IS no event), so this only attaches an
+# explanatory note — the same mechanism _story_result() already treats as enough
+# to answer instead of falling back to the generic "what did the officer say" menu.
+_NO_LONGER_OWN = R(r"\b(don'?t|do not|no longer|not) own\b.{0,20}\banymore\b|\bno longer own\b|"
+                   r"\b(sold|transferred|gave away|disposed of)\b.{0,20}\b(car|bike|scooter|scooty|vehicle|auto|truck)\b.{0,25}\bago\b")
+_CHALLAN_CONTEXT = R(r"\b(challan|fine|ticket|notice|penalty)\b")
+NOTE_NO_LONGER_OWN = ("If you've transferred ownership and the RTO's records were updated (MV Act s.50, Forms 29/30), "
+                      "you can contest this with proof of the transfer — the registered owner **at the time of the "
+                      "offence** is who it's billed to. If the RC was never transferred, you may still be the "
+                      "registered owner on paper and liable until it is — completing the transfer stops future "
+                      "notices from reaching you.")
+
+
+def _no_longer_own(scn: dict, text: str, notes: list) -> None:
+    """'I got a challan for a car I don't own anymore': nothing to charge (no offence
+    was even narrated) — just explain the ownership-transfer angle so the citizen
+    gets a grounded answer instead of being asked what the officer said."""
+    if _NO_LONGER_OWN.search(text) and _CHALLAN_CONTEXT.search(text):
+        notes.append(NOTE_NO_LONGER_OWN)
 _DRUNK = R(r"\b(drunk|drink(ing)? and driv\w*|after (a few )?drinks|daaru|daru|sharab\w*|pi ?ke|pee ?ke|peeke|"
            r"nashe? m[ei]n|under the influence|boozed|tipsy)\b")
 _DRONE = R(r"\bdrones?\b")
@@ -58,7 +81,9 @@ _FORGOT = R(r"\b(forgot|forget|left|didn'?t (carry|bring)|not carrying|wasn'?t c
             r"licen[cs]e|dl|rc|insurance|puc)\b|\b(papers|documents?|docs)\b.{0,20}\b(at home|in the house|back home)\b")
 _UNSURE = R(r"\b(said|told|mentioned|asked)\b.{0,25}\b(something|anything) about\b|\bnot sure\b|\bmaybe\b|\bmight\b|\bi think\b")
 _PLATE_BROKEN = R(r"\b(number ?plate|plate)\b.{0,30}\b(broken|damaged|cracked|bent|missing|illegible|unreadable|faded)\b|"
-                  r"\b(broken|damaged|cracked|bent|illegible|unreadable|faded)\b.{0,20}\b(number ?plate|plate)\b")
+                  r"\b(broken|damaged|cracked|bent|illegible|unreadable|faded)\b.{0,20}\b(number ?plate|plate)\b|"
+                  r"\b(number ?plate|plate)\b.{0,30}\b(written|printed|in)\b.{0,20}\b(tamil|hindi|telugu|kannada|malayalam|bengali|marathi|gujarati|punjabi|odia|regional|local|another|a different)\b.{0,15}\b(letters?|script|language)\b|"
+                  r"\b(number ?plate|plate)\b.{0,30}\bnot in english\b")
 _FAKE_PLATE = R(r"\b(fake|forged|copied|duplicate|false|someone else'?s)\b.{0,20}\b(plate|number)\b")
 _SUSPENDED = R(r"\blicen[cs]e\b.{0,30}\b(suspended|disqualified|cancell?ed|revoked|seized|impounded)\b|"
                r"\b(suspended|disqualified|cancell?ed|revoked)\b.{0,15}\blicen[cs]e\b")
@@ -266,6 +291,7 @@ def apply(scn: dict) -> dict:
         heavy = vseg in ("heavy_vehicle", "four_wheeler_plus") or re.search(r"\b(truck|lorry|bus|tanker|trailer)\b", text, re.I)
         _add(scn, subj, "SPEED_OVER_MMV_HMV" if heavy else "SPEED_OVER_LMV", f"{pct}% over the limit")
     _sold_vehicle(scn, text, notes)
+    _no_longer_own(scn, text, notes)
     _third_party_subjects(scn, text)
     m = _SIGNAL_HINGLISH.search(text)
     if m and not ({"SIGNAL_RED_LIGHT_JUMPING"} & _all_codes(scn)):
@@ -278,10 +304,16 @@ def apply(scn: dict) -> dict:
     # a seatbelt in the back / of a passenger is the passenger rule, whoever the sentence is about
     if re.search(r"\b(back|rear) seat\b|\bpassengers?\b", text, re.I) and \
             not re.search(r"\b(i was|i am|i'm|while) driv\w*|\bdriver\b.{0,20}\b(no|without)\b.{0,10}\bseat ?belt", text, re.I):
+        actors_ = {x["id"]: x for x in scn.get("actors") or []}
+        drivers_ = {i for i, x in actors_.items() if set(x.get("roles") or []) & {"driver", "rider"}}
         for e in scn["events"]:
+            if e["actor"] in drivers_ and not re.search(r"\b(passengers?|back|rear)\b", e.get("text") or "", re.I) and any(x["id"] != e["actor"] and "passenger" in (x.get("roles") or [])
+                                                                    for x in actors_.values()):
+                continue           # an identified driver's own belt stays the driver rule; passengers get the passenger rule
             e["offences"] = ["SAFETY_NO_SEATBELT_PASSENGER" if c == "SAFETY_NO_SEATBELT_DRIVER" else c for c in e["offences"]]
         _drop(scn, set())
-        scn.setdefault("_dropped", []).append("SAFETY_NO_SEATBELT_DRIVER")
+        if not (drivers_ and any("passenger" in (x.get("roles") or []) and x["id"] not in drivers_ for x in actors_.values())):
+            scn.setdefault("_dropped", []).append("SAFETY_NO_SEATBELT_DRIVER")
     facts["notes"] = list(dict.fromkeys(notes))
     return scn
 

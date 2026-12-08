@@ -40,8 +40,7 @@ from pathlib import Path
 from typing import Optional
 
 _HERE       = Path(__file__).parent
-_GRAPH_PATH = _HERE.parent / "data" / "compiled" / "drivelegal_graph.json"
-_DB_PATH = _HERE.parent / "data" / "drivelegal.db"
+from config.db import GRAPH_JSON as _GRAPH_PATH, LAW_DB as _DB_PATH
 
 _engine_instance = None
 _lock = threading.Lock()
@@ -754,16 +753,18 @@ class GraphEngine:
         state_code: Optional[str],
         city_code: Optional[str],
         vehicle_fine_class: Optional[str],
+        limit: int = 20,
     ) -> str:
         """Cached, hashable wrapper around `subgraph_for_llm` keyed on the
-        (bucket, state, city, vehicle_class) tuple — repeat turns reuse it."""
+        (bucket, state, city, vehicle_class, limit) tuple — repeat turns reuse it
+        instead of rebuilding the same prompt text on every call."""
         veh_codes = [vehicle_fine_class] if vehicle_fine_class else None
         return self.subgraph_for_llm(
             road_bucket   = bucket,
             state_code    = state_code,
             city_code     = city_code,
             vehicle_codes = veh_codes,
-            limit         = 20,
+            limit         = limit,
         )
 
     def quick_fine(

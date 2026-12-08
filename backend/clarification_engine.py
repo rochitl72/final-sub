@@ -77,7 +77,7 @@ _TRAFFIC_SIGNAL_RE = re.compile(
     r"police|cop|rto|parivahan|vehicle|car|bike|scooter|scooty|truck|bus|lorry|"
     r"auto|taxi|cab|tractor|ev|honk\w*|horn|meter|headlights?|lights?|airbags?|toll|"
     r"fastag|number\s*plate|overtak\w*|lane|u[-\s]?turn|silencer|tint\w*|"
-    r"helmet|seatbelt|seat\s+belt|signal|red\s+light|speed|overtake|"
+    r"helmet|seatbelt|seat\s+belt|seat.{0,20}belt|passenger\s+seat|signal|red\s+light|speed|overtake|"
     r"park|parking|licen[cs]e|insurance|puc|pollution|rc\b|registration|"
     r"accident|crash|collision|hit|knock|pedestrian|"
     r"mv\s*act|motor\s+vehicle|highway|expressway|toll|checkpost|"

@@ -28,7 +28,7 @@ export function IndiaMap({ pin, onPick, className }: { pin: LatLng | null; onPic
     if (!m) return;
     marker.current?.remove();
     marker.current = pin
-      ? L.circleMarker([pin.lat, pin.lng], { radius: 9, color: '#2563eb', weight: 3, fillColor: '#60a5fa', fillOpacity: 0.9 }).addTo(m)
+      ? L.circleMarker([pin.lat, pin.lng], { radius: 9, color: '#4f7a5e', weight: 3, fillColor: '#8fc5a0', fillOpacity: 0.9 }).addTo(m)
       : null;
   }, [pin?.lat, pin?.lng]);
 

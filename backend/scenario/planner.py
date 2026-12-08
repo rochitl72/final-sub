@@ -15,6 +15,10 @@ _TEMPLATES = {
     "actor.licence": "Did {who} have a valid driving licence?",
     "event.outcome": "Was anyone hurt?",
     "event.fled": "Did {who} leave the scene without helping or reporting?",
+    "event.zone": "Where did this happen?",
+    "event.time": "Was it day or night?",
+    "event.speed_over_pct": "Roughly how far over the limit was {who} going?",
+    "vehicle.occupants": "How many people were on the vehicle?",
     "owner.permitted": "Did the owner let {who} use the vehicle?",
     "vehicle.segment": "Which vehicle was {who} on?",
     "vehicle.use": "Is {who}'s vehicle private, or a taxi / bus / goods vehicle?",
@@ -48,6 +52,11 @@ def pick(result: dict, asked: Optional[List[str]] = None) -> Optional[dict]:
             key = (fact, _subject(fact, f))
             if f"{fact}@{key[1]}" in asked:
                 continue
+            if fact == "actor.licence" and key[1]:
+                # a licence only matters for someone who was driving; never ask it of a pillion / passenger
+                roles = set((result["actors"].get(key[1]) or {}).get("roles") or [])
+                if roles and not roles & {"driver", "rider"}:
+                    continue
             score = SEVERITY_RANK.get(kb.sev(f["code"]), 0) * 100000 + (f.get("fine_first") or 0)
             o = options.setdefault(key, {"fact": fact, "subject": key[1], "score": 0, "codes": []})
             o["score"] = max(o["score"], score)

@@ -3,8 +3,8 @@ import type { Session } from '../lib/api';
 import { cx, relativeTime } from '../lib/format';
 
 export const MODE_META = {
-  static: { label: 'Calculator', Icon: Calculator, color: '#2563eb' },
-  dynamic: { label: 'AI Chat', Icon: Sparkles, color: '#06b6d4' },
+  static: { label: 'Calculator', Icon: Calculator, color: '#4f7a5e' },
+  dynamic: { label: 'AI Chat', Icon: Sparkles, color: '#c9714e' },
 } as const;
 
 export function SessionCard({ session, active, onOpen, onDelete }: { session: Session; active: boolean; onOpen: () => void; onDelete: () => void }) {
@@ -17,7 +17,7 @@ export function SessionCard({ session, active, onOpen, onDelete }: { session: Se
         aria-current={active ? 'page' : undefined}
         className={cx(
           'relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border p-3 pr-10 text-left transition active:scale-[0.99]',
-          active ? 'border-brand/60 bg-[linear-gradient(135deg,rgba(37,99,235,0.22),rgba(26,79,168,0.12))]' : 'border-navy-border bg-[linear-gradient(135deg,rgba(15,32,64,0.85),rgba(10,22,40,0.9))] hover:border-brand-light/40',
+          active ? 'border-brand/60 bg-session-active' : 'border-navy-border bg-session hover:border-brand-light/40',
         )}
       >
         {active && <span className="absolute inset-y-[18%] left-0 w-[3px] rounded-full" style={{ background: meta.color }} />}
@@ -25,7 +25,7 @@ export function SessionCard({ session, active, onOpen, onDelete }: { session: Se
           <meta.Icon size={20} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold text-white">{session.title || 'New chat'}</span>
+          <span className="block truncate text-[13.5px] font-semibold text-white">{session.title || 'New chat'}</span>
           {!!session.last_snippet && <span className="block truncate text-[13px] text-mist-soft">{session.last_snippet.replace(/\*\*/g, '')}</span>}
           <span className="mt-1 flex items-center gap-2">
             <span className="rounded-full border px-2 py-px text-[11px] font-medium" style={{ color: meta.color, borderColor: meta.color + '55' }}>{meta.label}</span>

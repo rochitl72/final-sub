@@ -1,6 +1,6 @@
 /**
- * sarvam.ts — translation + text-to-speech.
- * Every call goes through the backend (/api/sarvam/*), so the Sarvam key stays server-side.
+ * sarvam.ts — translation (self-hosted Bhashini via the backend) + device speech.
+ * File name kept so existing imports keep working. No external AI services are called.
  */
 import axios from 'axios';
 import { BASE_URL } from './api';
@@ -33,7 +33,7 @@ const client = axios.create({ baseURL: BASE_URL, timeout: 25000 });
 export async function translate(text: string, target: string, source = 'en-IN'): Promise<string> {
   if (!text.trim() || target === 'en-IN') return text;
   try {
-    const { data } = await client.post('/api/sarvam/translate', {
+    const { data } = await client.post('/api/translate', {
       text, target_language: target, source_language: source,
     });
     return data.translated ?? text;
@@ -44,20 +44,7 @@ export async function translate(text: string, target: string, source = 'en-IN'):
 
 export interface TtsResult { ok: boolean; audioBase64: string | null; errorMessage?: string }
 
-/** Speech via Sarvam Bulbul (server-side). */
-export async function textToSpeech(text: string, languageCode = 'en-IN'): Promise<TtsResult> {
-  try {
-    const { data } = await client.post(
-      '/api/sarvam/tts',
-      { text: text.slice(0, 1000), language_code: languageCode, pace: 0.9 },
-      { timeout: 45000 },
-    );
-    const audioBase64 = data.audio_base64 ?? null;
-    return audioBase64 ? { ok: true, audioBase64 } : { ok: false, audioBase64: null, errorMessage: 'Server returned no audio' };
-  } catch (err: any) {
-    const status = err?.response?.status;
-    if (status === 503) return { ok: false, audioBase64: null, errorMessage: 'Voice unavailable — SARVAM_API_KEY missing on the server' };
-    if (status === 401) return { ok: false, audioBase64: null, errorMessage: 'Invalid Sarvam API key on the server' };
-    return { ok: false, audioBase64: null, errorMessage: 'Voice request failed' };
-  }
+/** Server-side speech was removed; callers fall back to the device's speech engine. */
+export async function textToSpeech(_text: string, _languageCode = 'en-IN'): Promise<TtsResult> {
+  return { ok: false, audioBase64: null, errorMessage: 'Using device speech' };
 }

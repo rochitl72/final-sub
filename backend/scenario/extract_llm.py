@@ -1,7 +1,7 @@
 """
 LLM scenario extractor (AI mode).
 
-One Groq call turns the story into the Scenario schema. The model may only
+One LLM call turns the story into the Scenario schema. The model may only
 use violation codes from the catalogue it is given, and every actor and event
 must quote the user's own words as evidence — anything it cannot quote is
 dropped. It never states amounts or sections; the reasoner does.
@@ -115,7 +115,7 @@ def _compact_mode() -> bool:
 def extract(text: str, call=None) -> Optional[dict]:
     """Scenario dict from the LLM, or None on any failure (caller falls back to rules)."""
     import llm_chatbot
-    call = call or llm_chatbot._call_groq
+    call = call or llm_chatbot._call_llm
     hints = "\n".join(get_kb().hint_lines(text))
     catalogue = _compact_catalogue(text) if _compact_mode() else _catalogue()
     messages = [{"role": "system", "content": _SYSTEM + catalogue},
@@ -127,7 +127,7 @@ def extract(text: str, call=None) -> Optional[dict]:
     # free-tier token budget) before giving up to the rules extractor.
     import time
     import llm_provider
-    # Groq free tier: 120b → 20b → wait → 120b on rate limits. A self-hosted
+    # Ollama:
     # server has no token quota, so one attempt (the breaker handles outages).
     plan = (True,) if llm_provider.provider() == "ollama" else (True, False, True)
     for attempt, reasoning in enumerate(plan):
@@ -185,7 +185,7 @@ def _story_supports(code: str, text: str) -> bool:
 def _guard_mode() -> str:
     """strict: an LLM offence must also be supported by retrieval or the rules
     reader. Default strict for self-hosted models (quality varies by model),
-    loose for Groq gpt-oss (measured precision ~0.89 without it)."""
+    loose for small local models (measured precision ~0.89 without it)."""
     m = os.environ.get("LLM_EVIDENCE_GUARD", "").strip().lower()
     if m in ("strict", "loose"):
         return m
@@ -450,6 +450,14 @@ def merge(llm: dict, rules: dict) -> dict:
 # explain, proposes a small patch, and the verifier decides. Prompt ≈ 400–600
 # tokens (was ~1,600) and output ≈ 60–150 tokens (was 180–370).
 
+# Exact-match cache for the gap-fill LLM call, keyed on the fully-assembled
+# prompt text (which already encodes the story, people, gaps and candidate
+# codes). Process-lifetime cache: the legal data this depends on only
+# changes on redeploy, so there's nothing to invalidate at runtime. Zero
+# accuracy risk — a cache hit means an identical prompt got an identical
+# answer, same as calling the LLM again would (minus the cost and latency).
+_GAP_CACHE: dict = {}
+
 _GAP_SYSTEM = """You check an Indian road-incident story for traffic offences a rule engine missed.
 You get: the PEOPLE already identified (with ids), the CLAUSES the engine could not explain, and CANDIDATE codes.
 Return ONE JSON object:
@@ -503,7 +511,7 @@ def needs_llm(text: str, rules: dict) -> bool:
 def extract_gaps(text: str, rules: dict, call=None) -> Optional[dict]:
     """A small LLM patch over the rules case, returned in the shape verify_merge expects."""
     import llm_chatbot
-    call = call or llm_chatbot._call_groq
+    call = call or llm_chatbot._call_llm
     kb = get_kb()
     gaps = gap_clauses(text, rules)
     people = [a for a in rules.get("actors") or [] if not a.get("is_victim")]
@@ -534,15 +542,22 @@ def extract_gaps(text: str, rules: dict, call=None) -> Optional[dict]:
                        "properties": {"label": {"type": "string", "maxLength": 30},
                                       "relation": {"type": "string", "enum": ["friend", "brother", "sister", "son", "daughter",
                                                    "cousin", "uncle", "father", "mother", "wife", "husband", "other"]}}}}}}
+    import hashlib
     try:
         import llm_provider
-        if call is llm_chatbot._call_groq and llm_provider.provider() == "ollama":
-            # v4: schema-constrained decoding — only these people and candidate codes can come back
-            raw = llm_provider.ollama_chat([{"role": "system", "content": _GAP_SYSTEM}, {"role": "user", "content": user}],
-                                           max_tokens=300, temperature=0.0, purpose="extract", schema=schema)
-        else:
-            raw = call([{"role": "system", "content": _GAP_SYSTEM}, {"role": "user", "content": user}],
-                       max_tokens=300, temperature=0.0, json_mode=True, reasoning=False)
+        use_ollama = call is llm_chatbot._call_llm and llm_provider.provider() == "ollama"
+        cache_key = hashlib.sha256((("ollama:" if use_ollama else "llm:") + user).encode()).hexdigest()
+        raw = _GAP_CACHE.get(cache_key)
+        if raw is None:
+            if use_ollama:
+                # v4: schema-constrained decoding — only these people and candidate codes can come back
+                raw = llm_provider.ollama_chat([{"role": "system", "content": _GAP_SYSTEM}, {"role": "user", "content": user}],
+                                               max_tokens=300, temperature=0.0, purpose="extract", schema=schema)
+            else:
+                raw = call([{"role": "system", "content": _GAP_SYSTEM}, {"role": "user", "content": user}],
+                           max_tokens=300, temperature=0.0, json_mode=True, reasoning=False)
+            if raw and len(_GAP_CACHE) < 2048:
+                _GAP_CACHE[cache_key] = raw
         data = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
     except Exception as exc:
         log.info("gap extraction unavailable: %s", exc)

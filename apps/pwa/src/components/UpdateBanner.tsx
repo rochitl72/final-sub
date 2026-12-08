@@ -21,7 +21,7 @@ export function UpdateBanner({ onClose }: { onClose: () => void }) {
   const ago = days === null ? 'never' : days === 0 ? 'today' : `${days}d ago`;
 
   return (
-    <div className="relative mx-4 mb-3 animate-rise overflow-hidden rounded-2xl border border-brand/30 bg-[linear-gradient(135deg,#0d1f3c,#112240)] shadow-glow">
+    <div className="relative mx-4 mb-3 animate-rise overflow-hidden rounded-2xl border border-brand/30 bg-accent-card shadow-glow">
       <span className="absolute inset-y-0 left-0 w-[3px] bg-brand" />
       <div className="space-y-2.5 py-3 pl-5 pr-3">
         <div className="flex items-center gap-2.5">
