@@ -4,6 +4,7 @@
 #   bash scripts/remote.sh deploy     upload + (re)start on the server   (never touches ~/drivelegal, the old app)
 #   bash scripts/remote.sh start      open the keep-alive tunnel   -> http://127.0.0.1:8013 (chatbot) / :8014 (portal)
 #   bash scripts/remote.sh stop       close the tunnel (server apps keep running)
+#   bash scripts/remote.sh autostart  restart the server apps by themselves after a reboot or crash (your own cron entries; autostart-off removes them)
 #   bash scripts/remote.sh drill     simulate a network drop (kills only the tunnel process; the keeper must bring it back in ~3s)
 #   bash scripts/remote.sh status | logs | server-stop
 set -e
@@ -70,12 +71,21 @@ for p in 8013 8014; do
     esac
   fi
 done
-# .env is parsed by python-dotenv (safe for passwords with special characters), then uvicorn is started
-# setsid + </dev/null + redirected output: the apps fully detach, so this ssh session can end
-cd $D/app && setsid nohup $PY -c "from dotenv import load_dotenv; load_dotenv('.env'); import uvicorn; uvicorn.run('api:app', host='127.0.0.1', port=8013)" > $D/.run/chat.log 2>&1 < /dev/null &
-
-cd $D/portal/backend && setsid nohup $PY -c "from dotenv import load_dotenv; load_dotenv('.env'); import uvicorn; uvicorn.run('app.main:app', host='127.0.0.1', port=8014)" > $D/.run/portal.log 2>&1 < /dev/null &
-
+# one idempotent launcher: starts whichever app is not listening. Used by deploy AND by cron (autostart).
+echo "$PY" > $D/.python
+cat > $D/start.sh <<'EOS'
+#!/usr/bin/env bash
+# starts the chatbot (:8013) and portal (:8014) if they are not already listening. .env parsed by python-dotenv.
+D=$HOME/dl-live; PY=$(cat $D/.python)
+pid_on_port(){ ss -ltnp "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2; }
+launch(){ [ -n "$(pid_on_port $1)" ] && return 0
+  ( cd "$2" && exec setsid nohup "$PY" -c "from dotenv import load_dotenv; load_dotenv('.env'); import uvicorn; uvicorn.run('$3', host='127.0.0.1', port=$1)" > "$D/.run/$4.log" 2>&1 < /dev/null ) & }
+mkdir -p $D/.run
+launch 8013 $D/app api:app chat
+launch 8014 $D/portal/backend app.main:app portal
+EOS
+chmod +x $D/start.sh
+bash $D/start.sh
 for i in $(seq 1 25); do curl -fs -m 3 http://127.0.0.1:8013/api/health >/dev/null 2>&1 && break; sleep 1; done; sleep 8
 curl -fs -m 3 http://127.0.0.1:8013/api/health | python3 -c "import sys,json;h=json.load(sys.stdin);print('chatbot health: llm_ok=%s translator_ok=%s model=%s'%(h.get('llm_ok'),h.get('translator_ok'),h.get('model')))" || { echo "chatbot did not start — tail of log:"; tail -15 $D/.run/chat.log; exit 1; }
 curl -fs -m 3 http://127.0.0.1:8014/api/health >/dev/null && echo "portal healthy" || { echo "portal did not start:"; tail -10 $D/.run/portal.log; }
@@ -90,6 +100,13 @@ start)
   curl -fsS -m 5 http://127.0.0.1:$PORTAL_PORT/api/health >/dev/null 2>&1 && ok "Portal   http://127.0.0.1:$PORTAL_PORT" || true ;;
 stop)
   [ -f "$RUN/keeper.pid" ] && { pkill -P "$(cat "$RUN/keeper.pid")" 2>/dev/null; kill "$(cat "$RUN/keeper.pid")" 2>/dev/null; rm -f "$RUN/keeper.pid"; ok "tunnel closed"; } || echo "tunnel was not running" ;;
+autostart)
+  need_key
+  S 'command -v crontab >/dev/null 2>&1 || { echo "  ✗ no crontab on the server — ask the server team for a systemd service (see runbook)"; exit 3; }
+     (crontab -l 2>/dev/null | grep -v "dl-live/start.sh"; echo "@reboot sleep 20 && bash $HOME/dl-live/start.sh"; echo "*/3 * * * * bash $HOME/dl-live/start.sh") | crontab - && echo "  ✓ installed in YOUR crontab:" && crontab -l | grep dl-live
+     pgrep -x cron >/dev/null 2>&1 || pgrep -x crond >/dev/null 2>&1 && echo "  ✓ cron daemon is running" || echo "  ! cron daemon not seen running — entries are saved but will not fire until it runs"' ;;
+autostart-off)
+  need_key; S '(crontab -l 2>/dev/null | grep -v "dl-live/start.sh") | crontab - && echo "  ✓ removed"' ;;
 drill)
   [ -f "$RUN/keeper.pid" ] && kill -0 "$(cat "$RUN/keeper.pid")" 2>/dev/null || die "keeper not running — bash scripts/remote.sh start"
   pkill -P "$(cat "$RUN/keeper.pid")" ssh && ok "tunnel process killed — watch it come back:" || die "no tunnel process found"

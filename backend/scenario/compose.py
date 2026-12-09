@@ -192,8 +192,19 @@ def compose(result: dict, *, city_name: Optional[str], question: Optional[dict],
     notes = [n for n in (facts.get("notes") or []) if n]
     underage_payers = {p["actor"]["id"] for p in offenders for f in p["findings"] if f["code"] == "DOC_UNDERAGE"}
     if len(underage_payers) > 1:
-        notes.append("s.199A makes the juvenile's **guardian or the vehicle's owner** liable — usually one of them is "
-                     "prosecuted, not both. Which one depends on the facts; a lawyer can confirm.")
+        # the same offences are charged to the guardian AND the owner; the law reaches one of them, so the two
+        # totals are alternatives, never to be added together
+        alt = [pp for pp in offenders if pp["actor"]["id"] in underage_payers]
+        names = " or ".join((pp["actor"].get("label") or "the owner").lower() for pp in alt)
+        worst = max((pp.get("total_first") or 0) for pp in alt)
+        notes.append(f"**One of them, not both:** s.199A makes the juvenile's guardian or the vehicle's owner ({names}) "
+                     f"liable for the same offences, and only one is prosecuted. The real exposure for the "
+                     f"juvenile's offences is up to **{_rupees(worst)}** in total — not the amounts above added together. "
+                     "Which one is pursued depends on the facts; a lawyer can confirm.")
+        for pp in alt:
+            for pl in payload_people:
+                if pl.get("label") == (pp["actor"].get("label")):
+                    pl["alt_group"] = "s199A"
     if notes:
         lines.append("")
         lines.extend(notes)
