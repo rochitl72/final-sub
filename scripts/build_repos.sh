@@ -10,37 +10,7 @@ fresh() { mkdir -p "$R/$1"; find "$R/$1" -mindepth 1 -maxdepth 1 ! -name .git -e
 
 # ───────────────────────── shared frontend files ─────────────────────────
 fe_common() {  # $1=repo  $2=title  $3=backend-port  $4=extra-proxy-regex
-cat > "$R/$1/Dockerfile" <<EOF
-# Multi-stage: build the React app, serve it with nginx. API calls are reverse-proxied to \$BACKEND_URL.
-FROM node:20-alpine AS build
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY . .
-ARG VITE_SHOW_DEMO_ACCOUNTS=false
-ENV VITE_SHOW_DEMO_ACCOUNTS=\$VITE_SHOW_DEMO_ACCOUNTS
-RUN npm run build
-
-FROM nginx:1.27-alpine
-COPY --from=build /app/dist /usr/share/nginx/html
-COPY deploy/nginx.conf.template /etc/nginx/templates/default.conf.template
-ENV BACKEND_URL=http://backend:$3
-EXPOSE 80
-EOF
-mkdir -p "$R/$1/deploy" "$R/$1/.github/workflows"
-cat > "$R/$1/deploy/nginx.conf.template" <<EOF
-# Used by the Docker image (nginx envsubst) AND as a drop-in for a plain nginx server:
-# replace \${BACKEND_URL} with the backend address, e.g. http://127.0.0.1:$3
-server {
-  listen 80;
-  root /usr/share/nginx/html;
-  index index.html;
-  location /api/  { proxy_pass \${BACKEND_URL}; proxy_set_header Host \$host; proxy_set_header X-Forwarded-For \$remote_addr; proxy_read_timeout 120s; }
-$4
-  location = /sw.js { add_header Cache-Control "no-cache"; }
-  location / { try_files \$uri /index.html; }
-}
-EOF
+mkdir -p "$R/$1/.github/workflows"
 cat > "$R/$1/build.sh" <<'EOF'
 #!/usr/bin/env bash
 # The build entry point for auto-deploy. Output: dist/  (static files; serve behind nginx, see deploy/nginx.conf.template)
@@ -81,31 +51,7 @@ EOF
 # ───────────────────────── shared backend files ─────────────────────────
 be_common() {  # $1=repo $2=start-cmd $3=port $4=db-name $5=db-user
 mkdir -p "$R/$1/.github/workflows" "$R/$1/deploy"
-cat > "$R/$1/Dockerfile" <<EOF
-FROM python:3.11-slim
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client && rm -rf /var/lib/apt/lists/*
-WORKDIR /srv/app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
-EXPOSE $3
-CMD ["$2"]
-EOF
-sed -i "s|CMD \[\"$2\"\]|CMD $(python3 -c "import json,sys;print(json.dumps(sys.argv[1].split()))" "$2")|" "$R/$1/Dockerfile"
-cat > "$R/$1/deploy/$1.service" <<EOF
-# systemd unit template. Copy to /etc/systemd/system/, edit paths/user, then: systemctl enable --now $1
-[Unit]
-Description=$1
-After=network.target postgresql.service
-[Service]
-User=CHANGE_ME
-WorkingDirectory=/srv/$1
-EnvironmentFile=-/srv/$1/.env
-ExecStart=/srv/$1/.venv/bin/$2
-Restart=on-failure
-[Install]
-WantedBy=multi-user.target
-EOF
+mkdir -p "$R/$1/.github/workflows"
 cat > "$R/$1/.github/workflows/ci.yml" <<EOF
 name: ci
 on:
@@ -377,7 +323,7 @@ Dump: `database/dump/schema.sql` (committed); refresh with `DB_URL=... [WITH_DAT
 EOF
 
 # ── server team has its own deploy pipeline: ship no Dockerfile / deploy folder ──
-for n in dl-fe dl-be dep-fe dep-be; do rm -rf "$R/$n/deploy" "$R/$n/Dockerfile"; done
+for n in dl-fe dl-be dep-fe dep-be; do rm -rf "$R/$n/deploy" "$R/$n/Dockerfile"; done  # (nothing generates them any more; this clears old copies)
 python3 - <<'PY'
 import re,pathlib
 for n,port in (("dl-fe",8003),("dep-fe",8004)):

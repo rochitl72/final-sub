@@ -6,6 +6,7 @@
 #   bash scripts/remote.sh stop       close the tunnel (server apps keep running)
 #   bash scripts/remote.sh status | logs | server-stop
 set -e
+export COPYFILE_DISABLE=1      # macOS tar: no ._ metadata files
 cd "$(dirname "$0")/.."
 ROOT="$PWD"; RUN="$ROOT/.run"; mkdir -p "$RUN"
 SSH_T="dl-server"; REMOTE_DIR="dl-live"; CHAT_PORT=8013; PORTAL_PORT=8014
@@ -17,7 +18,7 @@ case "${1:-}" in
 deploy)
   need_key
   echo "Deploy to the server ($REMOTE_DIR in your home)"
-  bash scripts/build_repos.sh >/dev/null 2>&1 || die "could not assemble repos/ (bash scripts/build_repos.sh)"
+  bash scripts/build_repos.sh > "$RUN/build_repos.log" 2>&1 || { tail -8 "$RUN/build_repos.log" >&2; die "could not assemble repos/ — see the lines above"; }
   if [ ! -f apps/pwa/dist/sw.js ] || [ -n "$(find apps/pwa/src apps/pwa/index.html -newer apps/pwa/dist/sw.js -type f | head -1)" ]; then
     (cd apps/pwa && { [ -d node_modules ] || npm install --silent; } && npm run build >/dev/null 2>&1) || die "PWA build failed"; ok "PWA built"; fi
   [ -f gov-portal/frontend/dist/index.html ] || (cd gov-portal/frontend && VITE_SHOW_DEMO_ACCOUNTS="${PORTAL_SHOW_DEMO:-false}" npm run build >/dev/null 2>&1) || true
