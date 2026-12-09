@@ -94,7 +94,7 @@ REMOTE
 start)
   need_key
   if [ -f "$RUN/keeper.pid" ] && kill -0 "$(cat "$RUN/keeper.pid")" 2>/dev/null; then ok "tunnel keeper already running"; else
-    nohup bash -c "while true; do ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -L $CHAT_PORT:127.0.0.1:$CHAT_PORT -L $PORTAL_PORT:127.0.0.1:$PORTAL_PORT $SSH_T; echo \"\$(date +%T) tunnel dropped, reconnecting in 3s\"; sleep 3; done" > "$RUN/keeper.log" 2>&1 &
+    CHAT_PORT=$CHAT_PORT PORTAL_PORT=$PORTAL_PORT SSH_T=$SSH_T nohup bash scripts/tunnel-keeper.sh > "$RUN/keeper.log" 2>&1 < /dev/null &
     echo $! > "$RUN/keeper.pid"; sleep 3; ok "tunnel keeper started (reconnects by itself)"; fi
   curl -fsS -m 5 http://127.0.0.1:$CHAT_PORT/api/health >/dev/null 2>&1 && ok "Chatbot  http://127.0.0.1:$CHAT_PORT" || printf "  ! chatbot not answering yet — bash scripts/remote.sh status\n"
   curl -fsS -m 5 http://127.0.0.1:$PORTAL_PORT/api/health >/dev/null 2>&1 && ok "Portal   http://127.0.0.1:$PORTAL_PORT" || true ;;
@@ -102,7 +102,7 @@ stop)
   [ -f "$RUN/keeper.pid" ] && { pkill -P "$(cat "$RUN/keeper.pid")" 2>/dev/null; kill "$(cat "$RUN/keeper.pid")" 2>/dev/null; rm -f "$RUN/keeper.pid"; ok "tunnel closed"; } || echo "tunnel was not running" ;;
 autostart)
   need_key
-  S 'command -v crontab >/dev/null 2>&1 || { echo "  ✗ no crontab on the server — ask the server team for a systemd service (see runbook)"; exit 3; }
+  S 'command -v crontab >/dev/null 2>&1 || { echo "  ✗ no crontab on the server. The Mac keeper already restarts the apps while it is running (bash scripts/remote.sh start); for restarts with the Mac off, ask the server team for a systemd service"; exit 3; }
      (crontab -l 2>/dev/null | grep -v "dl-live/start.sh"; echo "@reboot sleep 20 && bash $HOME/dl-live/start.sh"; echo "*/3 * * * * bash $HOME/dl-live/start.sh") | crontab - && echo "  ✓ installed in YOUR crontab:" && crontab -l | grep dl-live
      pgrep -x cron >/dev/null 2>&1 || pgrep -x crond >/dev/null 2>&1 && echo "  ✓ cron daemon is running" || echo "  ! cron daemon not seen running — entries are saved but will not fire until it runs"' ;;
 autostart-off)
