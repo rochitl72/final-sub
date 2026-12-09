@@ -4,6 +4,7 @@
 #   bash scripts/remote.sh deploy     upload + (re)start on the server   (never touches ~/drivelegal, the old app)
 #   bash scripts/remote.sh start      open the keep-alive tunnel   -> http://127.0.0.1:8013 (chatbot) / :8014 (portal)
 #   bash scripts/remote.sh stop       close the tunnel (server apps keep running)
+#   bash scripts/remote.sh drill     simulate a network drop (kills only the tunnel process; the keeper must bring it back in ~3s)
 #   bash scripts/remote.sh status | logs | server-stop
 set -e
 export COPYFILE_DISABLE=1      # macOS tar: no ._ metadata files
@@ -89,6 +90,11 @@ start)
   curl -fsS -m 5 http://127.0.0.1:$PORTAL_PORT/api/health >/dev/null 2>&1 && ok "Portal   http://127.0.0.1:$PORTAL_PORT" || true ;;
 stop)
   [ -f "$RUN/keeper.pid" ] && { pkill -P "$(cat "$RUN/keeper.pid")" 2>/dev/null; kill "$(cat "$RUN/keeper.pid")" 2>/dev/null; rm -f "$RUN/keeper.pid"; ok "tunnel closed"; } || echo "tunnel was not running" ;;
+drill)
+  [ -f "$RUN/keeper.pid" ] && kill -0 "$(cat "$RUN/keeper.pid")" 2>/dev/null || die "keeper not running — bash scripts/remote.sh start"
+  pkill -P "$(cat "$RUN/keeper.pid")" ssh && ok "tunnel process killed — watch it come back:" || die "no tunnel process found"
+  for i in $(seq 1 15); do sleep 1; curl -fsS -m 2 http://127.0.0.1:$CHAT_PORT/api/health >/dev/null 2>&1 && { ok "chatbot reachable again after ~${i}s (automatic reconnect)"; exit 0; }; done
+  die "did not come back within 15s — see $RUN/keeper.log" ;;
 status)
   need_key
   [ -f "$RUN/keeper.pid" ] && kill -0 "$(cat "$RUN/keeper.pid")" 2>/dev/null && ok "tunnel keeper running" || echo "  - tunnel keeper not running"
