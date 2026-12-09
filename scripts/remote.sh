@@ -70,9 +70,10 @@ for p in 8013 8014; do
   fi
 done
 # .env is parsed by python-dotenv (safe for passwords with special characters), then uvicorn is started
-cd $D/app && nohup $PY -c "from dotenv import load_dotenv; load_dotenv('.env'); import uvicorn; uvicorn.run('api:app', host='127.0.0.1', port=8013)" > $D/.run/chat.log 2>&1 &
+# setsid + </dev/null + redirected output: the apps fully detach, so this ssh session can end
+cd $D/app && setsid nohup $PY -c "from dotenv import load_dotenv; load_dotenv('.env'); import uvicorn; uvicorn.run('api:app', host='127.0.0.1', port=8013)" > $D/.run/chat.log 2>&1 < /dev/null &
 
-cd $D/portal/backend && nohup $PY -c "from dotenv import load_dotenv; load_dotenv('.env'); import uvicorn; uvicorn.run('app.main:app', host='127.0.0.1', port=8014)" > $D/.run/portal.log 2>&1 &
+cd $D/portal/backend && setsid nohup $PY -c "from dotenv import load_dotenv; load_dotenv('.env'); import uvicorn; uvicorn.run('app.main:app', host='127.0.0.1', port=8014)" > $D/.run/portal.log 2>&1 < /dev/null &
 
 for i in $(seq 1 25); do curl -fs -m 3 http://127.0.0.1:8013/api/health >/dev/null 2>&1 && break; sleep 1; done; sleep 8
 curl -fs -m 3 http://127.0.0.1:8013/api/health | python3 -c "import sys,json;h=json.load(sys.stdin);print('chatbot health: llm_ok=%s translator_ok=%s model=%s'%(h.get('llm_ok'),h.get('translator_ok'),h.get('model')))" || { echo "chatbot did not start — tail of log:"; tail -15 $D/.run/chat.log; exit 1; }
