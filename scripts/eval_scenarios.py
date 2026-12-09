@@ -2,7 +2,7 @@
 """
 eval_scenarios.py — score the Scenario Engine against the labelled gold set
 ===========================================================================
-Metrics per engine (rules = offline extractor, groq = LLM extractor + rules):
+Metrics per engine (rules = offline extractor, llm = LLM extractor + rules):
 
   offence recall      gold 'must' offences found (any certainty, incl. pending a question)
   person attribution  …and found on the right person
@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 GOLD = ROOT / "data" / "law" / "gold_scenarios.json"
 
 GATES = {"rules": {"recall": 0.75, "precision": 0.90, "attribution": 0.75, "questions": 0.80, "grounded": 1.0},
-         "groq": {"recall": 0.85, "precision": 0.90, "attribution": 0.85, "questions": 0.80, "grounded": 1.0}}
+         "llm": {"recall": 0.85, "precision": 0.90, "attribution": 0.85, "questions": 0.80, "grounded": 1.0}}
 
 _RUPEE = re.compile(r"₹\s?(\d[\d,]*)")
 
@@ -110,8 +110,8 @@ def run(engines, only, verbose, pace, out_dir, split="all"):
     summary = {}
     report = ["# Scenario Engine — gold-set evaluation", ""]
     for engine in engines:
-        if engine in ("llm", "groq") and not __import__("llm_provider").ollama_ok():
-            print("!! groq requested but Ollama unreachable (open the SSH tunnel) — skipping")
+        if engine == "llm" and not __import__("llm_provider").ollama_ok():
+            print("!! llm requested but Ollama unreachable (open the SSH tunnel) — skipping")
             continue
         calls = {"n": 0}
         orig = llm_chatbot._call_llm
@@ -128,8 +128,8 @@ def run(engines, only, verbose, pace, out_dir, split="all"):
             if split != "all" and case.get("split", "dev") != split:
                 continue
             t0 = time.time()
-            out = analyse_text(case["text"], state_code="TN", city_code="CHN", use_llm=(engine == "groq"),
-                               llm_call=counted if engine == "groq" else None)
+            out = analyse_text(case["text"], state_code="TN", city_code="CHN", use_llm=(engine == "llm"),
+                               llm_call=counted if engine == "llm" else None)
             dt = time.time() - t0
             reply, _ = compose(out["result"], city_name="Chennai", question=out["question"],
                                asks=out["scenario"].get("asks") or [])
@@ -155,7 +155,7 @@ def run(engines, only, verbose, pace, out_dir, split="all"):
             report.append(f"- {line}")
             if verbose:
                 print(reply, "\n")
-            if engine == "groq" and pace:
+            if engine == "llm" and pace:
                 time.sleep(pace)
         m = {
             "recall": round(tot["found_code"] / max(tot["must"], 1), 3),
@@ -183,7 +183,7 @@ if __name__ == "__main__":
     ap.add_argument("--split", choices=["dev", "dev2", "held_out", "held_out2", "all"], default="all")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--strict", action="store_true")
-    ap.add_argument("--pace", type=float, default=12.0, help="seconds between Groq cases (free tier: 8k tokens/min)")
+    ap.add_argument("--pace", type=float, default=12.0, help="seconds between LLM cases")
     ap.add_argument("--out", default=str(ROOT / "eval_out"))
     a = ap.parse_args()
     summ = run(a.engines, a.only, a.verbose, a.pace, Path(a.out), a.split)

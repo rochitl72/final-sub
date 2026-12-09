@@ -6,7 +6,7 @@ Runs scripted multi-turn conversations against the real FastAPI app
 (in-process) across every combination of:
 
     mode   : dynamic (Chatbot) | static (Calculator)
-    engine : rules (prefer_rules=True, offline) | groq (cloud LLM)
+    engine : rules (prefer_rules=True, offline) | llm (org Ollama)
 
 and checks each turn with scenario-specific expectations plus automatic
 invariants (no errors, no protocol leakage, ₹ amounts grounded in the graph,
@@ -14,7 +14,7 @@ no LLM calls in rules mode, …).
 
 Usage:
     python3 scripts/eval_conversations.py                    # rules only (free, fast)
-    python3 scripts/eval_conversations.py --engines rules groq
+    python3 scripts/eval_conversations.py --engines rules llm
     python3 scripts/eval_conversations.py --only helmet      # substring filter
     python3 scripts/eval_conversations.py --out /tmp/eval    # JSON + Markdown report
 
@@ -388,7 +388,7 @@ SCENARIOS += [
 ]
 
 
-# ── Groq instrumentation ─────────────────────────────────────────────────────
+# ── LLM call instrumentation ─────────────────────────────────────────────────────
 
 class LLMMeter:
     def __init__(self):
@@ -480,7 +480,7 @@ def run_turn_checks(t: T, out: dict, status: int, engine: str, llm_calls: int) -
         if bad:
             fails.append(f"ungrounded ₹ {bad} (card {vc} allows {sorted(allowed)})")
 
-    if engine == "groq" and llm_calls and not vc and amts:
+    if engine == "llm" and llm_calls and not vc and amts:
         fails.append(f"LLM stated ₹ {sorted(amts)} with no grounding card")
     if t.vc is not ANY:
         if t.vc is None and vc:
@@ -521,8 +521,8 @@ def run(engines: List[str], only: Optional[str], out_dir: Path, pace: float) -> 
     meter = LLMMeter()
     results = []
     for engine in engines:
-        if engine in ("llm", "groq") and not __import__("llm_provider").ollama_ok():
-            print("!! groq engine requested but Ollama unreachable (open the SSH tunnel) — skipping")
+        if engine == "llm" and not __import__("llm_provider").ollama_ok():
+            print("!! llm engine requested but Ollama unreachable (open the SSH tunnel) — skipping")
             continue
         llm_chatbot._call_llm = llm_chatbot.__dict__.get("_orig_call_llm", llm_chatbot._call_llm)
         llm_chatbot.__dict__["_orig_call_llm"] = llm_chatbot._call_llm
@@ -603,7 +603,7 @@ def run_scenario(c, sc: S, mode: str, engine: str, meter: LLMMeter, pace: float)
             "guardrail": out.get("guardrail"), "llm_calls": meter.turn_calls,
             "latency_s": round(dt, 2), "fails": fails,
         })
-        if engine == "groq" and meter.turn_calls and pace:
+        if engine == "llm" and meter.turn_calls and pace:
             time.sleep(pace)
     return {"scenario": sc.name, "mode": mode, "engine": engine, "ok": ok,
             "setup": setup_log, "turns": turns}
@@ -650,13 +650,13 @@ def _markdown(summary: dict, results: list) -> str:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--engines", nargs="+", default=["rules"], choices=["rules", "groq"])
+    ap.add_argument("--engines", nargs="+", default=["rules"], choices=["rules", "llm"])
     ap.add_argument("--only", default=None)
     ap.add_argument("--out", default=str(ROOT / "eval_out"))
     ap.add_argument("--strict", action="store_true",
                     help="exit 1 if any scenario fails (for CI / verify.sh)")
     ap.add_argument("--pace", type=float, default=3.0,
-                    help="seconds to sleep after a turn that used the LLM (groq)")
+                    help="seconds to sleep after a turn that used the LLM (llm)")
     a = ap.parse_args()
     # Load repo-root .env (keys) without overriding the environment.
     env = ROOT / ".env"

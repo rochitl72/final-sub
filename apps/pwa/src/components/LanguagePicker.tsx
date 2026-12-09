@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Check, Globe, WifiOff } from 'lucide-react';
-import { SUPPORTED_LANGUAGES, type Language } from '../lib/sarvam';
+import { SUPPORTED_LANGUAGES, type Language } from '../lib/translate';
 import { usePrefs } from '../store/prefs';
 import { cx } from '../lib/format';
 import { Sheet } from './Sheet';
 
-/** Header button + picker for the reply language (11 Indian languages, translated by Sarvam). */
+/** Header button + picker for the reply language (11 Indian languages, translated by Bhashini). */
 export function LanguagePicker({ enabled, onChange }: { enabled: boolean; onChange: (l: Language) => void }) {
   const { language, setLanguage } = usePrefs();
   const [open, setOpen] = useState(false);
@@ -24,7 +24,7 @@ export function LanguagePicker({ enabled, onChange }: { enabled: boolean; onChan
       </button>
 
       <Sheet open={open} onClose={() => setOpen(false)} title="Reply language" icon={<Globe size={18} className="text-brand-pale" />}>
-        <p className="mb-4 text-sm text-mist-soft">Answers are translated by Sarvam AI. Fine amounts and sections stay exactly the same.</p>
+        <p className="mb-4 text-sm text-mist-soft">Answers are translated by Bhashini (IIIT-H). Fine amounts and sections stay exactly the same.</p>
         <div className="grid grid-cols-2 gap-2 pb-2 sm:grid-cols-3">
           {SUPPORTED_LANGUAGES.map((l) => {
             const on = l.code === language.code;

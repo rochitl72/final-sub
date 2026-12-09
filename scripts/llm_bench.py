@@ -10,7 +10,6 @@ written to a JSON + Markdown report.
   python3 scripts/llm_bench.py                                  # org server, auto-picks up to 3 models
   python3 scripts/llm_bench.py --url http://10.42.235.232:11434 --models qwen2.5:14b,llama3.1:8b
   python3 scripts/llm_bench.py --quick                          # ~10 min smoke run
-  python3 scripts/llm_bench.py --compare-groq                   # also score Groq as the baseline (needs key)
 
 What it measures, per model
   1  server + model facts          /api/version, /api/tags, /api/show
@@ -390,10 +389,9 @@ def markdown(rep):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default=os.environ.get("OLLAMA_URL", DEFAULT_URL))
-    ap.add_argument("--models", help="comma-separated; default: up to 3 chat models picked from the server")
+    ap.add_argument("--models", help="comma-separated; default: llama3.1:8b")
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--langs", default="hi-IN,ta-IN,te-IN")
-    ap.add_argument("--compare-groq", action="store_true")
     ap.add_argument("--out-dir", default=str(Path.home() / "Downloads"))
     ap.add_argument("--cases", type=int, help="gold stories to score (default 40, quick 10)")
     ap.add_argument("--skip", default="", help="comma list: suite,open")
@@ -415,12 +413,9 @@ def main():
             models = [m.strip() for m in a.models.split(",") if m.strip()]
         else:
             import llm_provider
-            ranked = []
-            for pref in llm_provider.OLLAMA_PREFERENCE:
-                ranked += [n for n in names if n.startswith(pref) and n not in ranked]
-            models = (ranked + [n for n in names if n not in ranked])[:3]
+            models = [llm_provider.DEFAULT_MODEL]
         log("rules-only baseline…")
-        use("groq")
+        use("ollama")
         rep["rules_baseline"] = bench_extraction(a.cases or (10 if a.quick else 40), llm=False)["rules"]
         for m in models:
             try:
@@ -429,10 +424,6 @@ def main():
             except Exception as exc:
                 rep["models"].append({"model": m, "latency": {"error": f"{type(exc).__name__}: {exc}"}})
             stem.with_suffix(".json").write_text(json.dumps(rep, indent=1, ensure_ascii=False, default=str))
-    if False:
-        log("Groq baseline…")
-        use("groq")
-        rep["groq_baseline"] = bench_extraction(10 if a.quick else 40)
     stem.with_suffix(".json").write_text(json.dumps(rep, indent=1, ensure_ascii=False, default=str))
     md = markdown(rep)
     stem.with_suffix(".md").write_text(md)

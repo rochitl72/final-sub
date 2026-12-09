@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Loader2, Square, Volume2, VolumeX } from 'lucide-react';
-import { textToSpeech, translate } from '../lib/sarvam';
+import { textToSpeech, translate } from '../lib/translate';
 import { usePrefs } from '../store/prefs';
 import { cx } from '../lib/format';
 
@@ -31,19 +31,19 @@ const mostlyLatin = (t: string) => {
   return !s.length || (s.match(/[\u0000-\u024F]/g) || []).length / s.length > 0.85;
 };
 
-/** Read a reply aloud in the chosen language: Sarvam voice when available, browser voice otherwise. */
-export function TtsButton({ text, sarvamAvailable, onError }: { text: string; sarvamAvailable: boolean; onError?: (m: string) => void }) {
+/** Read a reply aloud in the chosen language: device voice. */
+export function TtsButton({ text, translatorAvailable, onError }: { text: string; translatorAvailable: boolean; onError?: (m: string) => void }) {
   const [state, setState] = useState<TtsState>('idle');
   const lang = usePrefs((s) => s.language.code);
 
-  if (!sarvamAvailable && !hasSpeech()) return null;
+  if (!translatorAvailable && !hasSpeech()) return null;
 
   const press = async () => {
     if (state === 'playing') { current?.stop(); return; }
     current?.stop();
     setState('loading');
     let speak = text.replace(/\*\*([^*]+)\*\*/g, '$1').slice(0, 800);
-    if (lang !== 'en-IN' && mostlyLatin(speak) && sarvamAvailable) speak = (await translate(speak, lang)).slice(0, 800);
+    if (lang !== 'en-IN' && mostlyLatin(speak) && translatorAvailable) speak = (await translate(speak, lang)).slice(0, 800);
 
     let audio: HTMLAudioElement | null = null;
     const done = () => { setState('idle'); if (current?.stop === stop) current = null; };
@@ -53,7 +53,7 @@ export function TtsButton({ text, sarvamAvailable, onError }: { text: string; sa
       done();
     };
 
-    const tts = sarvamAvailable ? await textToSpeech(speak, lang) : null;
+    const tts = translatorAvailable ? await textToSpeech(speak, lang) : null;
     try {
       if (tts?.ok && tts.audioBase64) {
         audio = new Audio(`data:audio/wav;base64,${tts.audioBase64}`);

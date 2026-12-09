@@ -33,14 +33,14 @@ export const FALLBACK_TOAST: Record<FallbackReason, string> = {
 export interface ConnectivityState {
   connectivity: Connectivity;
   cloudAvailable: boolean;
-  sarvamAvailable: boolean;
+  translatorAvailable: boolean;
   preference: AiPreference;
   effectiveMode: AiPreference;
   pill: PillVariant;
   serverReachable: boolean;
 }
 
-export function resolve(connectivity: Connectivity, cloudAvailable: boolean, preference: AiPreference, sarvamOk = false): ConnectivityState {
+export function resolve(connectivity: Connectivity, cloudAvailable: boolean, preference: AiPreference, translatorOk = false): ConnectivityState {
   let effectiveMode: AiPreference = 'rules';
   let pill: PillVariant;
   if (connectivity === 'no_network') pill = 'no_network';
@@ -49,7 +49,7 @@ export function resolve(connectivity: Connectivity, cloudAvailable: boolean, pre
   else if (cloudAvailable) { pill = 'cloud'; effectiveMode = 'cloud'; }
   else pill = 'rules_fallback';
   const serverReachable = connectivity === 'server_ok';
-  return { connectivity, cloudAvailable, sarvamAvailable: serverReachable && sarvamOk, preference, effectiveMode, pill, serverReachable };
+  return { connectivity, cloudAvailable, translatorAvailable: serverReachable && translatorOk, preference, effectiveMode, pill, serverReachable };
 }
 
 function fallbackReason(s: ConnectivityState): FallbackReason | null {

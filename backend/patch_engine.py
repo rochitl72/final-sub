@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS data_patches (
     rule_summary     TEXT,          -- 1-sentence human-readable description
     source_url       TEXT,
     source_domain    TEXT,
-    groq_confidence  REAL DEFAULT 0.0,
+    confidence  REAL DEFAULT 0.0,
     scraped_at       INTEGER,       -- unix milliseconds
     patch_hash       TEXT UNIQUE    -- dedup key
 );
@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS update_log (
     pages_checked  INTEGER DEFAULT 0,
     pages_changed  INTEGER DEFAULT 0,
     patches_added  INTEGER DEFAULT 0,
-    groq_calls     INTEGER DEFAULT 0,
+    llm_calls     INTEGER DEFAULT 0,
     status         TEXT DEFAULT 'ok',
     error          TEXT
 );
@@ -87,6 +87,14 @@ def init_patch_tables() -> None:
     with _lock:
         c = _conn()
         c.executescript(_SCHEMA)
+        # databases created before the provider purge still have the old column names
+        for tbl, old, new in (("data_patches", "groq_confidence", "confidence"), ("update_log", "groq_calls", "llm_calls")):
+            try:
+                cols = {row[1] for row in c.execute(f"PRAGMA table_info({tbl})").fetchall()}
+                if old in cols and new not in cols:
+                    c.execute(f"ALTER TABLE {tbl} RENAME COLUMN {old} TO {new}")
+            except Exception:
+                pass
         c.close()
 
 
@@ -116,7 +124,7 @@ def save_patch(
     rule_summary:      Optional[str]  = None,
     source_url:        str            = "",
     source_domain:     str            = "",
-    groq_confidence:   float          = 0.0,
+    confidence:   float          = 0.0,
 ) -> bool:
     """Insert a patch. Returns True if newly inserted, False if duplicate (idempotent)."""
     phash = _patch_hash(source_url, effective_date or "", new_fine_first)
@@ -130,12 +138,12 @@ def save_patch(
                   (id, state_code, violation_code, vehicle_class, patch_type,
                    old_fine_first, old_fine_repeat, new_fine_first, new_fine_repeat,
                    imprisonment_days, effective_date, rule_summary,
-                   source_url, source_domain, groq_confidence, scraped_at, patch_hash)
+                   source_url, source_domain, confidence, scraped_at, patch_hash)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, (pid, state_code, violation_code, vehicle_class, patch_type,
                   old_fine_first, old_fine_repeat, new_fine_first, new_fine_repeat,
                   imprisonment_days, effective_date, rule_summary,
-                  source_url, source_domain, groq_confidence, now, phash))
+                  source_url, source_domain, confidence, now, phash))
             inserted = cur.rowcount > 0
             c.commit()
             return inserted
@@ -156,7 +164,7 @@ def get_patches(
             SELECT * FROM data_patches
             WHERE violation_code = ?
               AND (state_code = ? OR state_code IS NULL)
-              AND groq_confidence >= ?
+              AND confidence >= ?
             ORDER BY effective_date DESC NULLS LAST, scraped_at DESC
         """, (violation_code, state_code, confidence_min)).fetchall()
         return [dict(r) for r in rows]
@@ -170,7 +178,7 @@ def get_all_patches(limit: int = 1000) -> List[dict]:
     try:
         rows = c.execute("""
             SELECT * FROM data_patches
-            WHERE groq_confidence >= 0.75
+            WHERE confidence >= 0.75
             ORDER BY scraped_at DESC
             LIMIT ?
         """, (limit,)).fetchall()
@@ -212,7 +220,7 @@ def log_update_run(
     pages_checked: int,
     pages_changed: int,
     patches_added: int,
-    groq_calls:    int,
+    llm_calls:    int,
     status:        str           = "ok",
     error:         Optional[str] = None,
 ) -> None:
@@ -222,9 +230,9 @@ def log_update_run(
         try:
             c.execute("""
                 INSERT INTO update_log
-                  (run_at, pages_checked, pages_changed, patches_added, groq_calls, status, error)
+                  (run_at, pages_checked, pages_changed, patches_added, llm_calls, status, error)
                 VALUES (?,?,?,?,?,?,?)
-            """, (now, pages_checked, pages_changed, patches_added, groq_calls, status, error))
+            """, (now, pages_checked, pages_changed, patches_added, llm_calls, status, error))
             c.commit()
         finally:
             c.close()
@@ -247,7 +255,7 @@ def get_update_status() -> dict:
     c    = _conn()
     try:
         patch_count = c.execute(
-            "SELECT COUNT(*) AS n FROM data_patches WHERE groq_confidence >= 0.75"
+            "SELECT COUNT(*) AS n FROM data_patches WHERE confidence >= 0.75"
         ).fetchone()["n"]
     finally:
         c.close()

@@ -1,5 +1,5 @@
 /**
- * sarvam.ts — translation (self-hosted Bhashini via the backend) + device speech.
+ * translate.ts — translation (self-hosted Bhashini via the backend) + device speech.
  * File name kept so existing imports keep working. No external AI services are called.
  */
 import axios from 'axios';

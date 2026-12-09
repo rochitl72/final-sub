@@ -10,7 +10,7 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
-  /** Sarvam translation (when the reply language isn't English) */
+  /** Bhashini translation (when the reply language isn't English) */
   translatedContent?: string;
   isTranslating?: boolean;
   chips?: Chip[];

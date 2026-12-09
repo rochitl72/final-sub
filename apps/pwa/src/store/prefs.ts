@@ -3,7 +3,7 @@
  */
 import { create } from 'zustand';
 import { storage } from '../lib/storage';
-import { SUPPORTED_LANGUAGES, type Language } from '../lib/sarvam';
+import { SUPPORTED_LANGUAGES, type Language } from '../lib/translate';
 
 export type AiPreference = 'cloud' | 'rules';
 

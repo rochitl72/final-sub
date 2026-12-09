@@ -66,12 +66,12 @@ function Why({ e }: { e: Explanation }) {
   );
 }
 
-export function ChatBubble({ message, interactive = true, onMultiSubmit, sarvamAvailable, onTtsError }: {
+export function ChatBubble({ message, interactive = true, onMultiSubmit, translatorAvailable, onTtsError }: {
   message: ChatMessage;
   /** Only the newest answer's options can be answered; older ones are history. */
   interactive?: boolean;
   onMultiSubmit: (ids: string[], otherText?: string) => void;
-  sarvamAvailable: boolean;
+  translatorAvailable: boolean;
   onTtsError: (m: string) => void;
 }) {
   const isUser = message.role === 'user';
@@ -110,7 +110,7 @@ export function ChatBubble({ message, interactive = true, onMultiSubmit, sarvamA
                   {message.isTranslating ? (
                     <span className="flex items-center gap-1 px-1.5 py-1 text-xs italic text-brand-light"><Loader2 size={11} className="animate-spin" /> Translating…</span>
                   ) : (
-                    <TtsButton text={display} sarvamAvailable={sarvamAvailable} onError={onTtsError} />
+                    <TtsButton text={display} translatorAvailable={translatorAvailable} onError={onTtsError} />
                   )}
                   {message.translatedContent && <span className="flex items-center gap-1 text-[10px] italic text-mist-soft"><Globe size={10} /> translated</span>}
                 </div>

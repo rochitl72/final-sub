@@ -1,5 +1,0 @@
-# Copy to db.config (same folder). Every line is optional; environment variables win over this file.
-# DL_DATABASE_URL=postgresql://drive_legal_user:ENCODED_PASSWORD@127.0.0.1:5432/drive_legal
-# DL_DATA_DIR=/path/to/chat-sqlite-folder
-# DL_LAW_DB=/path/to/drivelegal.db
-# DL_GRAPH_JSON=/path/to/drivelegal_graph.json

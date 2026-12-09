@@ -47,7 +47,10 @@ if [ -n "$DL_DATABASE_URL" ]; then
 else ok "chat storage: SQLite (backend/data)"; fi
 
 # 3. Chatbot backend (serves the built PWA at /)
-[ -f apps/pwa/dist/sw.js ] || die "PWA not built — run: (cd apps/pwa && npm install && npm run build)"
+if [ ! -f apps/pwa/dist/sw.js ] || [ -n "$(find apps/pwa/src apps/pwa/index.html -newer apps/pwa/dist/sw.js -type f 2>/dev/null | head -1)" ]; then
+  echo "  … building the PWA (sources changed)"
+  (cd apps/pwa && { [ -d node_modules ] || npm install --silent; } && npm run build >/dev/null 2>&1) && ok "PWA built" || die "PWA build failed — run: (cd apps/pwa && npm install && npm run build)"
+fi
 if up http://127.0.0.1:8003/api/health; then ok "Chatbot already up"; else
   (cd backend && nohup python3 -m uvicorn api:app --host 127.0.0.1 --port 8003 > "$RUN/api.log" 2>&1 & echo $! > "$RUN/api.pid")
   for i in $(seq 1 30); do up http://127.0.0.1:8003/api/health && break; sleep 1; done

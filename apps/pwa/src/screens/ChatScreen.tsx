@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUp, Calculator, ChevronLeft, Loader2, MapPin, Sparkles, Undo2 } from 'lucide-react';
 import { dialogApi, sessionsApi, setPreferRulesMode, type SessionMode, type TurnResponse } from '../lib/api';
-import { translate, type Language } from '../lib/sarvam';
+import { translate, type Language } from '../lib/translate';
 import { cx } from '../lib/format';
 import { localTurn, shouldAnswerLocally } from '../offline';
 import { fromHistory, newMsgId, useChatStore } from '../store/chat';
@@ -295,7 +295,7 @@ export default function ChatScreen() {
             <div className="flex justify-center py-16 text-mist-soft"><Loader2 className="animate-spin" /></div>
           )}
           {messages.map((m) => (
-            <ChatBubble key={m.id} message={m} interactive={m.id === lastAssistantId && !isSending} onMultiSubmit={submitOptions} sarvamAvailable={conn.sarvamAvailable} onTtsError={toast} />
+            <ChatBubble key={m.id} message={m} interactive={m.id === lastAssistantId && !isSending} onMultiSubmit={submitOptions} translatorAvailable={conn.translatorAvailable} onTtsError={toast} />
           ))}
           {onlyGreeting && hasState && !isSending && loaded && (
             <div className="flex flex-wrap gap-2 px-4 pl-[3.6rem] pt-2">

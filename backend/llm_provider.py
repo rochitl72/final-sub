@@ -16,7 +16,7 @@ Ollama settings (all optional except the URL)
 OLLAMA_URL            base URL or the full /api/generate URL
                       e.g. http://10.42.235.232:11434/api/generate
 OLLAMA_API            generate (default) | chat
-OLLAMA_MODEL          model for everything (else picked from /api/tags)
+OLLAMA_MODEL          model for everything (default llama3.1:8b)
 OLLAMA_EXTRACT_MODEL  optional bigger model just for story extraction
 OLLAMA_NUM_CTX        context window to request (default 8192)
 OLLAMA_TIMEOUT        seconds per request (default 60)
@@ -50,13 +50,8 @@ log = logging.getLogger("drivelegal.llm")
 
 _THINK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
 
-# Preference when OLLAMA_MODEL isn't set: instruction-following models that are
-# good at JSON, biggest first. Matched as prefixes against /api/tags names.
-OLLAMA_PREFERENCE = [
-    "gpt-oss:120b", "qwen3:32b", "qwen2.5:32b", "llama3.3", "gpt-oss:20b", "gpt-oss",
-    "qwen3:14b", "qwen2.5:14b", "gemma3:27b", "mistral-small", "qwen3", "qwen2.5",
-    "gemma3", "llama3.1", "llama3", "mistral",
-]
+# The one model of record. Override only with OLLAMA_MODEL; there is no automatic switching to other models.
+DEFAULT_MODEL = "llama3.1:8b"
 
 
 class LLMOfflineError(Exception):
@@ -120,6 +115,11 @@ def _record(ok: bool) -> None:
 _tags_cache: Dict[str, object] = {"at": 0.0, "models": None}
 
 
+# ── model discovery ──────────────────────────────────────────────────────────
+
+_tags_cache: Dict[str, object] = {"at": 0.0, "models": None}
+
+
 def ollama_models(refresh: bool = False) -> Optional[List[str]]:
     """Model names on the server (cached 60 s). None when unreachable."""
     if not refresh and _tags_cache["models"] is not None and time.time() - _tags_cache["at"] < 60:
@@ -140,15 +140,7 @@ def ollama_models(refresh: bool = False) -> Optional[List[str]]:
 def ollama_model(purpose: str = "chat") -> Optional[str]:
     if purpose == "extract" and os.environ.get("OLLAMA_EXTRACT_MODEL", "").strip():
         return os.environ["OLLAMA_EXTRACT_MODEL"].strip()
-    wanted = os.environ.get("OLLAMA_MODEL", "").strip()
-    if wanted:
-        return wanted
-    names = ollama_models() or []
-    for pref in OLLAMA_PREFERENCE:
-        for n in names:
-            if n == pref or n.startswith(pref + ":") or n.startswith(pref):
-                return n
-    return names[0] if names else None
+    return os.environ.get("OLLAMA_MODEL", "").strip() or DEFAULT_MODEL
 
 
 def _is_thinking_model(model: str) -> bool:
