@@ -59,16 +59,21 @@ fi
 if [ ! -f $D/portal/backend/.env ]; then
   echo "GOV_PORTAL_JWT_SECRET=$($PY -c 'import secrets;print(secrets.token_hex(32))')" > $D/portal/backend/.env; chmod 600 $D/portal/backend/.env
 fi
+pid_on_port(){ ss -ltnp "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2; }
 for p in 8013 8014; do
-  pidf=$D/.run/$p.pid
-  [ -f $pidf ] && kill "$(cat $pidf)" 2>/dev/null && sleep 1 || true
-  (ss -ltn 2>/dev/null | grep -q ":$p ") && { echo "port $p is in use by something that is not ours — stopping"; exit 1; } || true
+  pid=$(pid_on_port $p)
+  if [ -n "$pid" ]; then
+    case "$(readlink /proc/$pid/cwd 2>/dev/null)" in
+      $D/*) kill "$pid" 2>/dev/null; for i in 1 2 3 4 5 6; do [ -z "$(pid_on_port $p)" ] && break; sleep 1; done; echo "restarted our previous app on :$p" ;;
+      *) echo "port $p is used by a process that is NOT ours (pid $pid) — not touching it"; exit 1 ;;
+    esac
+  fi
 done
 # .env is parsed by python-dotenv (safe for passwords with special characters), then uvicorn is started
 cd $D/app && nohup $PY -c "from dotenv import load_dotenv; load_dotenv('.env'); import uvicorn; uvicorn.run('api:app', host='127.0.0.1', port=8013)" > $D/.run/chat.log 2>&1 &
-echo $! > $D/.run/8013.pid
+
 cd $D/portal/backend && nohup $PY -c "from dotenv import load_dotenv; load_dotenv('.env'); import uvicorn; uvicorn.run('app.main:app', host='127.0.0.1', port=8014)" > $D/.run/portal.log 2>&1 &
-echo $! > $D/.run/8014.pid
+
 for i in $(seq 1 25); do curl -fs -m 3 http://127.0.0.1:8013/api/health >/dev/null 2>&1 && break; sleep 1; done; sleep 8
 curl -fs -m 3 http://127.0.0.1:8013/api/health | python3 -c "import sys,json;h=json.load(sys.stdin);print('chatbot health: llm_ok=%s translator_ok=%s model=%s'%(h.get('llm_ok'),h.get('translator_ok'),h.get('model')))" || { echo "chatbot did not start — tail of log:"; tail -15 $D/.run/chat.log; exit 1; }
 curl -fs -m 3 http://127.0.0.1:8014/api/health >/dev/null && echo "portal healthy" || { echo "portal did not start:"; tail -10 $D/.run/portal.log; }
@@ -86,10 +91,10 @@ stop)
 status)
   need_key
   [ -f "$RUN/keeper.pid" ] && kill -0 "$(cat "$RUN/keeper.pid")" 2>/dev/null && ok "tunnel keeper running" || echo "  - tunnel keeper not running"
-  S 'for p in 8013 8014; do f=$HOME/dl-live/.run/$p.pid; [ -f $f ] && kill -0 $(cat $f) 2>/dev/null && echo "  ✓ server app on :$p running (pid $(cat $f))" || echo "  ✗ server app on :$p not running"; done; curl -fs -m 4 http://127.0.0.1:8013/api/health | python3 -c "import sys,json;h=json.load(sys.stdin);print(\"  health: llm_ok=%s translator_ok=%s model=%s\"%(h.get(\"llm_ok\"),h.get(\"translator_ok\"),h.get(\"model\")))" 2>/dev/null || true' ;;
+  S 'for p in 8013 8014; do pid=$(ss -ltnp "sport = :$p" 2>/dev/null | grep -o "pid=[0-9]*" | head -1 | cut -d= -f2); [ -n "$pid" ] && echo "  ✓ server app on :$p running (pid $pid)" || echo "  ✗ server app on :$p not running"; done; curl -fs -m 4 http://127.0.0.1:8013/api/health | python3 -c "import sys,json;h=json.load(sys.stdin);print(\"  health: llm_ok=%s translator_ok=%s model=%s\"%(h.get(\"llm_ok\"),h.get(\"translator_ok\"),h.get(\"model\")))" 2>/dev/null || true' ;;
 logs)
   need_key; S 'tail -40 ~/dl-live/.run/chat.log; echo ----; tail -15 ~/dl-live/.run/portal.log' ;;
 server-stop)
-  need_key; S 'for p in 8013 8014; do f=$HOME/dl-live/.run/$p.pid; [ -f $f ] && kill $(cat $f) 2>/dev/null && rm -f $f && echo "stopped :$p"; done' ;;
+  need_key; S 'for p in 8013 8014; do pid=$(ss -ltnp "sport = :$p" 2>/dev/null | grep -o "pid=[0-9]*" | head -1 | cut -d= -f2); [ -n "$pid" ] && case "$(readlink /proc/$pid/cwd)" in $HOME/dl-live/*) kill $pid && echo "stopped :$p";; *) echo ":$p is not ours — left alone";; esac; done' ;;
 *) sed -n 2,9p "$0" ;;
 esac
