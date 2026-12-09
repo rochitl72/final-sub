@@ -25,13 +25,13 @@ deploy)
   S "mkdir -p ~/$REMOTE_DIR/app ~/$REMOTE_DIR/portal ~/$REMOTE_DIR/.run"
   # code only: never the databases, .env files or caches (tar over ssh: no rsync needed on the server)
   EXC=(--exclude=__pycache__ --exclude='*.pyc' --exclude=.env --exclude='.env.*' --exclude='config/db.config.local' --exclude='data/*.db' --exclude='data/*.db-*' --exclude=.session_secret --exclude=node_modules)
-  tar czf - "${EXC[@]}" -C repos/dl-be . | S "tar xzf - -C ~/$REMOTE_DIR/app/ && mkdir -p ~/$REMOTE_DIR/app/data"
+  tar -czf - "${EXC[@]}" -C repos/dl-be . | S "tar --warning=no-unknown-keyword -xzf - -C ~/$REMOTE_DIR/app/ && mkdir -p ~/$REMOTE_DIR/app/data"
   mkdir -p /tmp/dl-front && rm -rf /tmp/dl-front/* && mkdir -p /tmp/dl-front/frontend && cp -R apps/pwa/dist /tmp/dl-front/frontend/dist
-  tar czf - -C /tmp/dl-front . | S "mkdir -p ~/$REMOTE_DIR/frontend && tar xzf - -C ~/$REMOTE_DIR/"
+  tar -czf - -C /tmp/dl-front . | S "mkdir -p ~/$REMOTE_DIR/frontend && tar --warning=no-unknown-keyword -xzf - -C ~/$REMOTE_DIR/"
   ok "chatbot code + built app uploaded"
   mkdir -p /tmp/dl-pfront && rm -rf /tmp/dl-pfront/* && mkdir -p /tmp/dl-pfront/frontend && [ -d gov-portal/frontend/dist ] && cp -R gov-portal/frontend/dist /tmp/dl-pfront/frontend/dist
-  tar czf - "${EXC[@]}" -C repos/dep-be . | S "mkdir -p ~/$REMOTE_DIR/portal/backend && tar xzf - -C ~/$REMOTE_DIR/portal/backend/ && mkdir -p ~/$REMOTE_DIR/portal/backend/data"
-  tar czf - -C /tmp/dl-pfront . | S "tar xzf - -C ~/$REMOTE_DIR/portal/"
+  tar -czf - "${EXC[@]}" -C repos/dep-be . | S "mkdir -p ~/$REMOTE_DIR/portal/backend && tar --warning=no-unknown-keyword -xzf - -C ~/$REMOTE_DIR/portal/backend/ && mkdir -p ~/$REMOTE_DIR/portal/backend/data"
+  tar -czf - -C /tmp/dl-pfront . | S "tar --warning=no-unknown-keyword -xzf - -C ~/$REMOTE_DIR/portal/"
   ok "portal code + built UI uploaded"
   S "bash -s" <<'REMOTE'
 set -e
@@ -39,7 +39,7 @@ D=$HOME/dl-live; cd $D
 # python env: reuse the old app's venv read-only if it has what we need, else make our own
 PY=""
 for cand in "$HOME/drivelegal/venv-main/bin/python" "$D/venv/bin/python"; do
-  [ -x "$cand" ] && "$cand" -c "import fastapi,uvicorn,httpx,jose,dotenv,multipart" 2>/dev/null && { PY="$cand"; break; }
+  [ -x "$cand" ] && "$cand" -c "import fastapi,uvicorn,httpx,jose,dotenv,multipart,jwt" 2>/dev/null && { PY="$cand"; break; }
 done
 if [ -z "$PY" ]; then
   python3 -m venv $D/venv && $D/venv/bin/python -m ensurepip -U >/dev/null 2>&1 || true
@@ -69,7 +69,7 @@ cd $D/app && nohup $PY -c "from dotenv import load_dotenv; load_dotenv('.env'); 
 echo $! > $D/.run/8013.pid
 cd $D/portal/backend && nohup $PY -c "from dotenv import load_dotenv; load_dotenv('.env'); import uvicorn; uvicorn.run('app.main:app', host='127.0.0.1', port=8014)" > $D/.run/portal.log 2>&1 &
 echo $! > $D/.run/8014.pid
-for i in $(seq 1 25); do curl -fs -m 3 http://127.0.0.1:8013/api/health >/dev/null 2>&1 && break; sleep 1; done
+for i in $(seq 1 25); do curl -fs -m 3 http://127.0.0.1:8013/api/health >/dev/null 2>&1 && break; sleep 1; done; sleep 8
 curl -fs -m 3 http://127.0.0.1:8013/api/health | python3 -c "import sys,json;h=json.load(sys.stdin);print('chatbot health: llm_ok=%s translator_ok=%s model=%s'%(h.get('llm_ok'),h.get('translator_ok'),h.get('model')))" || { echo "chatbot did not start — tail of log:"; tail -15 $D/.run/chat.log; exit 1; }
 curl -fs -m 3 http://127.0.0.1:8014/api/health >/dev/null && echo "portal healthy" || { echo "portal did not start:"; tail -10 $D/.run/portal.log; }
 REMOTE
