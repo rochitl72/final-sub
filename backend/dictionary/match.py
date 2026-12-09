@@ -92,7 +92,8 @@ def _doers(scn: dict, clauses: List[str]) -> List[Optional[dict]]:
     return out
 
 
-_ALL_OF_THEM = re.compile(r"\b(neither|both|none|all|each|every one|nobody)\s+(?:of\s+)?(?:them|the\s+(?:two|three|four)|us)\b", re.I)
+_ALL_OF_THEM = re.compile(r"\b(neither|both|none|all|each|every one|nobody)\s+(?:of\s+)?(?:them|the\s+(?:two|three|four)|us)\b|"
+                          r"\b(?:neither|nobody)\b.{0,20}\b(?:wore|wearing|had)\b", re.I)
 
 
 _SHARED_ATOMS = {"no_helmet", "no_seatbelt", "no_belt"}

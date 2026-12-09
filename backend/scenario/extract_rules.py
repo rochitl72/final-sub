@@ -285,7 +285,7 @@ def _find_actor_mentions(cl: str) -> List[Tuple[int, str, dict]]:
         role = {"pillion": "pillion", "passenger": "passenger", "pedestrian": "pedestrian",
                 "cyclist": "pedestrian", "parent": "guardian"}.get(who, who)
         out.append((m.start(), f"the {who}", {"relation": "other", "roles": [role], "label": f"The {who}"}))
-    for m in re.finditer(r"\b(?:his|her|their|my|a|one)\s+(?:\w+\s+)?friend\s+(?:was\s+)?(?:sitting\s+|seated\s+|sat\s+)?(?:on the back|behind|riding pillion|on the pillion|as (?:a )?pillion)\b|"
+    for m in re.finditer(r"\b(?:his|her|their|my|a|one)\s+(?:\w+\s+)?friend\s+(?:was\s+)?(?:sitting\s+|seated\s+|sat\s+)?(?:on the back|behind|riding pillion|on the pillion|(?:as )?(?:a )?pillion)\b|"
                          r"\bfriend (?:on the back|behind (?:him|her|me))\b", cl, re.I):
         out.append((m.start(), "pillion friend", {"relation": "friend", "roles": ["pillion"], "label": "The pillion rider"}))
     for rx in (r"\b(?:a|an|some|the|this|that)\s+(?:young\s+|drunk\s+)?(?:guy|man|boy|lady|woman|girl|person|youngster|"
@@ -327,6 +327,10 @@ def extract(text: str) -> dict:
     _gear_seen = re.findall(r"\b(helmet|seat ?belt)s?\b", full, re.I)
     if _gear_seen:
         full = re.sub(r"\b(had|wore|has|have)\s+none\b", lambda m_: f"{m_.group(1)} no {_gear_seen[0].lower()}", full, flags=re.I)
+    # "my son took it / took the bike (out)" — taking a two-wheeler means riding it
+    if re.search(r"\b(bike|scooter|scooty|motorcycle|moped|activa|two[- ]wheeler)\b", full, re.I):
+        full = re.sub(r"\b(took|taken|take)\s+(it|the (?:bike|scooter|scooty|motorcycle|moped|activa)|my (?:bike|scooter|scooty|motorcycle|moped|activa))\b(?:\s+out)?",
+                      lambda m_: f"{ {'took':'rode','taken':'ridden','take':'ride'}[m_.group(1).lower()] } {m_.group(2)}", full, flags=re.I)
     # slang kin words and the commonest misspellings (v3 hold-out)
     full = re.sub(r"\b(my|mera|mere|meri|en|naa)\s+(bro|bruh|bhai|bhaiya|anna|thambi|annan)\b", "my brother", full, flags=re.I)
     full = re.sub(r"\b(my|mera|mere|meri|en|naa)\s+(sis|didi|akka|behen|thangachi|chechi)\b", "my sister", full, flags=re.I)
@@ -731,6 +735,11 @@ def extract(text: str) -> dict:
         if codes and _ALL_OF_THEM.search(cl):
             spread = [c for c in codes if c in _HELMET_CODES | _SEATBELT_CODES]
             veh_id = actor.get("vehicle")
+            if veh_id is None and set(actor["roles"]) & {"pillion", "passenger"}:
+                host_ = next((x for x in b.actors if x["id"] != actor["id"] and x.get("vehicle")
+                              and set(x["roles"]) & {"rider", "driver"} and not x.get("is_victim")), None)
+                if host_:
+                    veh_id = actor["vehicle"] = host_["vehicle"]      # a pillion with no vehicle rides with the rider
             veh_seg = (b.vget(veh_id) or {}).get("segment")
             mates = []
             for x in b.actors:
@@ -809,6 +818,16 @@ def extract(text: str) -> dict:
     for a in b.actors:
         if set(a["roles"]) & {"passenger", "pillion"} and not a.get("vehicle") and driver_like:
             a["vehicle"] = driver_like[0].get("vehicle")
+    # "I own a bike. My son took it …" — the owner who only owns it is not the one riding
+    if self_a and set(self_a["roles"]) <= {"rider", "driver"} and self_a.get("vehicle"):
+        if any(a is not self_a and set(a["roles"]) & {"rider", "driver"} and a.get("vehicle") in (self_a["vehicle"], None)
+               and not a.get("is_victim") for a in b.actors) \
+                and re.search(r"\b(i|we)\s+(own|owned|have|had)\b|\bmy\s+(bike|scooter|scooty|motorcycle|car|vehicle)\b", full, re.I) \
+                and not re.search(r"\b(i|we)\s+(was|were|am|rode|drove|ride|drive|riding|driving)\b|\bi'?m\s+(riding|driving)\b", full, re.I):
+            self_a["roles"] = ["owner"]
+            for a_ in b.actors:
+                if a_ is not self_a and set(a_["roles"]) & {"rider", "driver"} and not a_.get("vehicle"):
+                    a_["vehicle"] = self_a["vehicle"]
     # self with a vehicle but no role → driver/rider of it
     for a in b.actors:
         v = b.vget(a.get("vehicle"))

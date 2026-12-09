@@ -75,4 +75,7 @@ CASES = [
                              {"who": {"driver": {"has": ["DOC_NO_DL"]}}, "not_self": True, "menu": False})]),
     ("M30", "dynamic", TN, [("Me and my sister were on the scooter, I was riding and she had no helmet.",
                              {"who": {"sister": {"has": ["SAFETY_NO_HELMET_PILLION"]}, "You": {"not": ["SAFETY_NO_HELMET_RIDER"]}}, "menu": False})]),
+    ("M31", "dynamic", TN, [("I own a bike. My 16 year old son took it without my knowledge, no licence, and his friend sat pillion. Neither wore a helmet. What will happen to each of us?",
+                             {"who": {"son": {"has": ["SAFETY_NO_HELMET_RIDER"]}, "pillion": {"has": ["SAFETY_NO_HELMET_PILLION"]},
+                                      "You": {"has": ["DOC_UNDERAGE"], "not": ["SAFETY_NO_HELMET_PILLION"]}}, "menu": False})]),
 ]
