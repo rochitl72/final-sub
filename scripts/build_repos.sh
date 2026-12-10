@@ -135,7 +135,6 @@ Backend: **dl-be** (FastAPI). This repo is static files only.
 | Build (auto-deploy entry) | `./build.sh`  → `dist/` |
 | Docker | `docker build -t dl-fe . && docker run -p 80:80 -e BACKEND_URL=http://<backend-host>:8003 dl-fe` |
 | Plain nginx | serve `dist/`, use `deploy/nginx.conf.template` (replace `${BACKEND_URL}`) |
-| CI | `.github/workflows/build.yml` builds on every push and uploads `dist/` |
 
 The browser only ever talks to its own origin (`/api/*`, `/auth/*`); the server forwards those to the backend, so there is no API-URL setting to change per environment.
 EOF
@@ -161,7 +160,6 @@ For named government officials (contributor / approver / central_admin). Backend
 | Build (auto-deploy entry) | `./build.sh` → `dist/` (demo accounts hidden; for the demo list use `VITE_SHOW_DEMO_ACCOUNTS=true ./build.sh`) |
 | Docker | `docker build -t dep-fe . && docker run -p 80:80 -e BACKEND_URL=http://<backend-host>:8004 dep-fe` |
 | Plain nginx | serve `dist/`, use `deploy/nginx.conf.template` |
-| CI | `.github/workflows/build.yml` |
 EOF
 
 # ═════════════════════════ dl-be ═════════════════════════
@@ -261,7 +259,7 @@ Dump: `database/dump/schema.sql` (committed). Refresh from a live DB: `DB_URL=..
 - Secrets: `JWT_SECRET`, `SESSION_SECRET`. Everything is in `.env.example`; real values only in `.env` (never committed).
 
 ## Deploy
-`Dockerfile` (uvicorn on 8003) · `deploy/dl-be.service` (systemd template) · `.github/workflows/ci.yml` (compile + tests).
+`Dockerfile` (uvicorn on 8003) · `deploy/dl-be.service` (systemd template) .
 EOF
 
 # ═════════════════════════ dep-be ═════════════════════════
@@ -319,11 +317,11 @@ Tables are created and seeded (review queue + demo accounts, password `ChangeMe1
 Dump: `database/dump/schema.sql` (committed); refresh with `DB_URL=... [WITH_DATA=1] bash database/dump.sh`.
 
 ## Deploy
-`Dockerfile` (uvicorn 8004) · `deploy/dep-be.service` (systemd) · `.github/workflows/ci.yml`.
+`Dockerfile` (uvicorn 8004) · `deploy/dep-be.service` (systemd) .
 EOF
 
 # ── server team has its own deploy pipeline: ship no Dockerfile / deploy folder ──
-for n in dl-fe dl-be dep-fe dep-be; do rm -rf "$R/$n/deploy" "$R/$n/Dockerfile"; done  # (nothing generates them any more; this clears old copies)
+for n in dl-fe dl-be dep-fe dep-be; do rm -rf "$R/$n/deploy" "$R/$n/Dockerfile" "$R/$n/.github"; done   # no CI / auto-deploy: the server team has their own pipeline  # (nothing generates them any more; this clears old copies)
 python3 - <<'PY'
 import re,pathlib
 for n,port in (("dl-fe",8003),("dep-fe",8004)):
@@ -333,7 +331,7 @@ for n,port in (("dl-fe",8003),("dep-fe",8004)):
     f.write_text(t)
 for n in ("dl-be","dep-be"):
     f=pathlib.Path("repos")/n/"README.md"; t=f.read_text()
-    t=re.sub(r"\n## Deploy\n.*?(?=\Z)","\n## CI\n`.github/workflows/ci.yml` compiles and tests on every push. Deployment is handled by the server team.\n",t,flags=re.S)
+    t=re.sub(r"\n## Deploy\n.*?(?=\Z)","\n## Deployment\nHandled by the server team.\n",t,flags=re.S)
     f.write_text(t)
 PY
 

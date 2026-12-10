@@ -158,6 +158,7 @@ def _unshield(tr: str, refs: List[str]) -> str:
         return m.group(0)
     tr = _TOK_RE.sub(back, tr)
     missing = [r for i, r in enumerate(refs) if i not in seen]
+    tr = re.sub(r"\*\s+\*", "**", tr)          # the translator returns "* *" for markdown bold "**"
     return tr + (f" ({'; '.join(missing)})" if missing else "")
 
 
