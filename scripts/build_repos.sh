@@ -13,7 +13,7 @@ fe_common() {  # $1=repo  $2=title  $3=backend-port  $4=extra-proxy-regex
 mkdir -p "$R/$1/.github/workflows"
 cat > "$R/$1/build.sh" <<'EOF'
 #!/usr/bin/env bash
-# The build entry point for auto-deploy. Output: dist/  (static files; serve behind nginx, see deploy/nginx.conf.template)
+# Build entry point. Output: dist/  (static files; the server team serves them and forwards /api and /auth to the backend)
 set -e
 cd "$(dirname "$0")"
 npm ci
@@ -120,7 +120,7 @@ rsync -a --exclude node_modules --exclude dist --exclude .vite apps/pwa/ $R/dl-f
 fe_common dl-fe "DriveLegal" 8003 "  location /auth/ { proxy_pass \${BACKEND_URL}; proxy_set_header Host \$host; }
   location = /docs { proxy_pass \${BACKEND_URL}; }"
 cat > $R/dl-fe/.env.example <<'EOF'
-# Build-time (Vite). The app calls same-origin /api and /auth; nginx proxies them to the backend (deploy/nginx.conf.template).
+# Build-time (Vite). The app calls same-origin /api and /auth; the server forwards them to the backend.
 # Local dev only: where `npm run dev` should proxy to.
 DRIVELEGAL_API=http://127.0.0.1:8003
 EOF
@@ -132,7 +132,7 @@ Backend: **dl-be** (FastAPI). This repo is static files only.
 | | |
 |---|---|
 | Dev | `npm install && DRIVELEGAL_API=http://127.0.0.1:8003 npm run dev` |
-| Build (auto-deploy entry) | `./build.sh`  → `dist/` |
+| Build entry | `./build.sh`  → `dist/` |
 | Docker | `docker build -t dl-fe . && docker run -p 80:80 -e BACKEND_URL=http://<backend-host>:8003 dl-fe` |
 | Plain nginx | serve `dist/`, use `deploy/nginx.conf.template` (replace `${BACKEND_URL}`) |
 
@@ -157,7 +157,7 @@ For named government officials (contributor / approver / central_admin). Backend
 | | |
 |---|---|
 | Dev | `npm install && GOV_PORTAL_API=http://127.0.0.1:8004 npm run dev` (port 5174) |
-| Build (auto-deploy entry) | `./build.sh` → `dist/` (demo accounts hidden; for the demo list use `VITE_SHOW_DEMO_ACCOUNTS=true ./build.sh`) |
+| Build entry | `./build.sh` → `dist/` (demo accounts hidden; for the demo list use `VITE_SHOW_DEMO_ACCOUNTS=true ./build.sh`) |
 | Docker | `docker build -t dep-fe . && docker run -p 80:80 -e BACKEND_URL=http://<backend-host>:8004 dep-fe` |
 | Plain nginx | serve `dist/`, use `deploy/nginx.conf.template` |
 EOF
